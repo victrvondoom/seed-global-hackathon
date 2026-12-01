@@ -395,3 +395,22 @@ h2.panel { font-family: var(--display); font-weight: 600; font-size: 28px; margi
 }
 @media (prefers-reduced-motion: reduce) { .panel, .bubble, .plan { animation: none; transition: none; } }
 .landing-hero { padding-bottom: clamp(110px, 18vh, 200px); } .landing:has(.trips-strip) .landing-hero { padding-bottom: 24px; }
+
+/* ---------- trust: seal, quote clock, chain explorer ---------- */
+.seal { display: grid; grid-template-columns: 18px 1fr; gap: 2px 6px; font-size: 12.5px; padding: 8px 10px; border-radius: 8px; margin-top: 10px; background: #eef0f8; color: var(--ink-2); }
+.seal small { grid-column: 2; font-family: var(--mono); font-size: 11px; }
+.seal.ok { background: var(--green-wash); color: var(--green); }
+.seal.bad { background: var(--red-wash); color: var(--red); font-weight: 600; }
+.seal.unavailable { background: var(--amber-wash); color: var(--amber); }
+.wysiwys { font-family: var(--display); font-weight: 500; font-size: 14px; letter-spacing: .06em; color: var(--ink-2); margin: 0 0 4px; }
+.quoteclock { display: grid; gap: 4px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.quoteclock .bar { height: 6px; background: rgba(11,22,80,.08); border-radius: 99px; overflow: hidden; }
+.quoteclock .bar i { display: block; height: 100%; background: var(--green); transition: width 1s linear; }
+.quoteclock.low .bar i { background: var(--amber); } .quoteclock.low > span:nth-child(2) { color: var(--amber); font-weight: 600; }
+.quoteclock.lapsed > span:nth-child(2) { color: var(--red); font-weight: 600; }
+.ledger-mini > div { margin: 2px 0; }
+.chain { list-style: none; margin: 10px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--green); max-height: 340px; overflow: auto; font-size: 12.5px; }
+.chain li { display: grid; grid-template-columns: 30px 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.chain li.broken { color: var(--red); }
+.chain .seq { font-family: var(--mono); color: var(--ink-3); }
+.chain small { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }

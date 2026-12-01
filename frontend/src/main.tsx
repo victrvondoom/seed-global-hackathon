@@ -13,6 +13,8 @@ import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from "reac
 import { api, dayLabel, ensureSession, fmt, hm, useAsync, useTripEvents } from "./api";
 import type { Item, Message, Part, Plan, Trip } from "./api";
 import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./components";
+import { verifyChain, verifyScope } from "./trust";
+import type { LedgerEvent, Verdict } from "./trust";
 
 /* ---------- toast ---------- */
 const ToastCtx = createContext<(msg: string, err?: boolean) => void>(() => {});
@@ -192,6 +194,7 @@ function Chat({ trip, onTrip, onPick }: { trip: Trip; onTrip: () => void; onPick
 function Compare({ trip, act }: { trip: Trip; act: Act }) {
   const plans = trip.search?.plans ?? [];
   if (!plans.length) return <div className="empty"><span className="serif">No plans yet.</span>Tell the copilot where, when and who's going — plans appear here with verified prices.</div>;
+  const booked = ["execute", "reconcile", "done"].includes(trip.workflow);
   const cheapest = Math.min(...plans.map((p) => p.costs.total.amount_minor));
   return (
     <>
@@ -201,7 +204,7 @@ function Compare({ trip, act }: { trip: Trip; act: Act }) {
         return (
           <article key={p.id} className={`plan${sel ? " selected" : ""}`}>
             <div className="plan-head">
-              <div className="name"><h3>{p.name}</h3>{p.within_budget != null && <span className={`fit ${p.within_budget ? "ok" : "over"}`}>{p.within_budget ? "Within budget" : `Over ${fmt(p.budget_delta)}`}</span>}</div>
+              <div className="name"><h3>{p.name}</h3>{p.within_budget != null && <span className={`fit ${p.within_budget ? "ok" : "over"}`}>{p.within_budget ? "Within budget" : `Over by ${fmt(p.budget_delta && { ...p.budget_delta, amount_minor: Math.abs(p.budget_delta.amount_minor) })}`}</span>}</div>
               <p>{p.headline}</p>
             </div>
             <div className="plan-total num">{fmt(p.costs.total)}<small>{p.costs.total.amount_minor === cheapest ? "lowest" : `+${fmt({ ...p.costs.total, amount_minor: p.costs.total.amount_minor - cheapest })}`}</small></div>
@@ -209,7 +212,7 @@ function Compare({ trip, act }: { trip: Trip; act: Act }) {
             <ul>{p.highlights.slice(0, 4).map((h) => <li key={h}>{h}</li>)}</ul>
             <div className="plan-lines">{p.costs.lines.map((l) => <div key={l.key} className={l.source === "estimate" ? "est" : ""}><span>{l.label}</span><span className="num">{fmt(l.amount)}</span></div>)}</div>
             <div className="plan-foot">
-              {sel ? <button className="btn" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Verify prices →</button>
+              {booked ? <span className="muted">{sel ? "Booked — manage it in My Trip" : "Trip already booked"}</span> : sel ? <button className="btn" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Verify prices →</button>
                 : <button className="btn ghost" onClick={() => act(`/plans/${p.id}/select`, `${p.name} selected`)}>Choose {p.name}</button>}
             </div>
           </article>
@@ -251,34 +254,110 @@ function Itinerary({ items }: { items: Item[] }) {
   );
 }
 
+/** Server business time can be frozen or advanced, so count down on the server's clock, not the browser's. */
+function useServerNow(serverNow?: string) {
+  const skew = useMemo(() => (serverNow ? Date.parse(serverNow) - Date.now() : 0), [serverNow]);
+  const [now, setNow] = useState(() => Date.now() + skew);
+  useEffect(() => { setNow(Date.now() + skew); const t = setInterval(() => setNow(Date.now() + skew), 1000); return () => clearInterval(t); }, [skew]);
+  return now;
+}
+
+/** Re-derives the approval digest in the browser: the button only signs what is on screen. */
+function useScopeSeal(scope: unknown, digest?: string): Verdict {
+  const [v, setV] = useState<Verdict>({ state: "checking" });
+  useEffect(() => {
+    let live = true; setV({ state: "checking" });
+    if (digest) verifyScope(scope, digest).then((r) => live && setV(r), () => live && setV({ state: "unavailable" }));
+    return () => { live = false; };
+  }, [scope, digest]);
+  return v;
+}
+const sealOk = (v: Verdict) => v.state === "ok" || v.state === "unavailable";
+
+function Seal({ v }: { v: Verdict }) {
+  const txt = { checking: "Checking signature scope…", ok: "Scope re-hashed in your browser · matches", unavailable: "Browser hashing unavailable (needs HTTPS) · server still enforces the digest", bad: "Scope does NOT match the digest · approval blocked" }[v.state];
+  return <div className={`seal ${v.state}`} role="status"><b>{v.state === "ok" ? "✓" : v.state === "bad" ? "×" : "…"}</b>{txt}{v.state === "bad" && <small>{v.detail}</small>}</div>;
+}
+
 function Verify({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string, e?: boolean) => void }) {
   const co = trip.checkout;
   const [busy, setBusy] = useState(false);
-  if (!co) return <div className="empty"><span className="serif">Not verified yet.</span>Choose a plan in Compare, then recheck prices with every supplier.</div>;
+  const seal = useScopeSeal(co?.scope, co?.digest);
+  const now = useServerNow(trip.server_now);
+  const forge = useAsync(() => (co ? api(`/trips/${trip.id}/forge`) : Promise.resolve(null)), [trip.id, co?.digest]);
+  if (!co) {
+    const sel = trip.search?.plans.find((p) => p.id === trip.selected_plan_id);
+    return sel
+      ? <div className="empty"><span className="serif">{sel.name} is on hold.</span>Estimates are {fmt(sel.costs.bookable_total)} bookable. Recheck every price with the suppliers before you sign anything.
+          <div style={{ marginTop: 14 }}><button className="btn" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Recheck live prices</button></div></div>
+      : <div className="empty"><span className="serif">Not verified yet.</span>Choose a plan in Compare, then recheck prices with every supplier.</div>;
+  }
   const moved = co.previous_total.amount_minor !== co.total.amount_minor;
+  const booked = ["execute", "reconcile", "done"].includes(trip.workflow);
+  const left = Math.max(0, Math.floor((Date.parse(co.valid_until) - now) / 1000));
+  const ttl = Math.max(1, (Date.parse(co.valid_until) - Date.parse(co.repriced_at)) / 1000);
+  const lapsed = left === 0 && !booked;
   const book = async () => {
     setBusy(true);
     try {
       const r = await api(`/trips/${trip.id}/checkout/approve`, { body: { scope_digest: co.digest, amount_minor: co.total.amount_minor, currency: co.total.currency } });
-      await api(`/trips/${trip.id}/checkout/execute`, { body: { receipt_id: r.receipt_id }, headers: { "Idempotency-Key": crypto.randomUUID() } });
-      toast("Booked. Vouchers are in My Trip.");
+      // Key derives from the single-use receipt, so a retried request after a dropped response cannot book twice.
+      await api(`/trips/${trip.id}/checkout/execute`, { body: { receipt_id: r.receipt_id }, headers: { "Idempotency-Key": `exec-${r.receipt_id}` } });
+      toast("Approved. Waiting for supplier confirmations…");
       await act(null);
     } catch (e: any) { toast(e.message, true); } finally { setBusy(false); }
   };
+  const buffer = forge.data?.signal?.buffer;
   return (
     <div className="verify">
       <div className="pricebox">
         <div className="row">{moved && <span className="was num">{fmt(co.previous_total)}</span>}<SplitFlap text={fmt(co.total)} /></div>
-        <p>{moved ? `Suppliers moved the price by ${fmt({ ...co.total, amount_minor: co.total.amount_minor - co.previous_total.amount_minor }, true)}.` : "Every price matched the supplier."} Valid until {hm(co.valid_until)}.</p>
+        <p>{moved ? `Suppliers moved the price by ${fmt({ ...co.total, amount_minor: co.total.amount_minor - co.previous_total.amount_minor }, true)}.` : "Every price matched the supplier."}</p>
+        {!booked && (
+          <div className={`quoteclock${lapsed ? " lapsed" : left < 120 ? " low" : ""}`}>
+            <div className="bar"><i style={{ width: `${Math.min(100, (left / ttl) * 100)}%` }} /></div>
+            <span>{lapsed ? "Quote lapsed — recheck before approving" : `Quote held ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</span>
+            {buffer && <span className="muted">If it lapses, the trip could move up to {fmt(buffer)} (90% band, {forge.data.signal.headline.toLowerCase()})</span>}
+          </div>
+        )}
         <div className="actions">
-          <button className="btn" disabled={busy || co.unavailable?.length || trip.workflow === "done"} onClick={book}>{busy ? "Booking…" : `Approve & book ${fmt(co.total)}`}</button>
-          <button className="btn ghost" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Recheck</button>
-          <button className="btn ghost" onClick={() => act("/plans/release", "Back to plans")}>Change plan</button>
+          <button className="btn" disabled={busy || !!co.unavailable?.length || booked || lapsed || !sealOk(seal)} onClick={book}>{busy ? "Booking…" : booked ? "Booked" : `Approve & book ${fmt(co.total)}`}</button>
+          {!booked && <button className="btn ghost" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Recheck</button>}
+          {!booked && <button className="btn ghost" onClick={() => act("/plans/release", "Back to plans")}>Change plan</button>}
         </div>
       </div>
       {!!co.changes?.length && <div className="changes">{co.changes.map((c: any) => <div key={c.component} className="change"><span>{c.title ?? c.component}<small>was {fmt(c.previous)}</small></span><MoneyText m={c.delta} signed /></div>)}</div>}
+      <div className="changes">
+        <h4 className="wysiwys">WHAT YOU SIGN</h4>
+        {co.scope?.items?.map((it: any) => <div key={it.quote_id} className="change"><span>{it.title}<small>{it.supplier} · quote {it.quote_id} · terms {String(it.terms_digest).slice(0, 10)}…</small></span><span className="num">{fmt({ amount_minor: it.amount_minor, currency: it.currency })}</span></div>)}
+        <Seal v={seal} />
+        <div className="digest">sha256 · {co.digest}</div>
+      </div>
       <Checks checks={co.checks ?? []} />
-      <div className="digest">Approval scope · {co.digest}</div>
+    </div>
+  );
+}
+
+function OptionCard({ trip, d, o, toast, act }: { trip: Trip; d: any; o: any; toast: (m: string, e?: boolean) => void; act: Act }) {
+  const seal = useScopeSeal(o.scope, o.scope_digest);
+  const [busy, setBusy] = useState(false);
+  const apply = async () => {
+    setBusy(true);
+    try {
+      let receipt_id: string | undefined;
+      if (o.requires_approval) receipt_id = (await api(`/trips/${trip.id}/disruptions/${d.id}/options/${o.id}/approve`, { body: { scope_digest: o.scope_digest, amount_minor: o.delta.amount_minor } })).receipt_id;
+      await api(`/trips/${trip.id}/disruptions/${d.id}/options/${o.id}/apply`, { body: { receipt_id } });
+      toast("Trip updated"); await act(null);
+    } catch (e: any) { toast(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <div className={`option${o.recommended ? " rec" : ""}`}>
+      <h4>{o.title}<MoneyText m={o.delta} signed /></h4>
+      {o.requires_approval && <span className="needs">NEEDS APPROVAL</span>}
+      <p>{o.summary}</p>
+      <p>New total {fmt(o.new_total)}</p>
+      {o.requires_approval && <Seal v={seal} />}
+      <button className={`btn small${o.recommended ? "" : " ghost"}`} disabled={busy || (o.requires_approval && !sealOk(seal))} onClick={apply}>{busy ? "Applying…" : "Choose"}</button>
     </div>
   );
 }
@@ -286,34 +365,21 @@ function Verify({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string,
 function MyTrip({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string, e?: boolean) => void }) {
   const [v, setV] = useState<any>(null);
   if (!trip.orders.length) return <div className="empty"><span className="serif">Nothing booked yet.</span>Approve a verified plan and your tickets land here.</div>;
-  const apply = async (d: any, o: any) => {
-    try {
-      let receipt_id: string | undefined;
-      if (o.requires_approval) receipt_id = (await api(`/trips/${trip.id}/disruptions/${d.id}/options/${o.id}/approve`, { body: { scope_digest: o.scope_digest, amount_minor: o.delta.amount_minor } })).receipt_id;
-      await api(`/trips/${trip.id}/disruptions/${d.id}/options/${o.id}/apply`, { body: { receipt_id } });
-      toast("Trip updated"); act(null);
-    } catch (e: any) { toast(e.message, true); }
-  };
   return (
     <>
       {trip.disruptions.filter((d) => d.status === "open").map((d) => (
         <div key={d.id} style={{ marginBottom: 20 }}>
           <div className="alert">⚠ {d.summary}</div>
           <ul className="impacts">{d.impacts.map((im: any, i: number) => <li key={i} className={im.severity}>{im.title}</li>)}</ul>
-          <div className="options">{d.options.map((o: any) => (
-            <div key={o.id} className={`option${o.recommended ? " rec" : ""}`}>
-              <h4>{o.title}<MoneyText m={o.delta} signed /></h4>
-              {o.requires_approval && <span className="needs">NEEDS APPROVAL</span>}
-              <p>New total {fmt(o.new_total)}</p>
-              <button className={`btn small${o.recommended ? "" : " ghost"}`} onClick={() => apply(d, o)}>Choose</button>
-            </div>))}</div>
+          <div className="options">{d.options.map((o: any) => <OptionCard key={o.id} trip={trip} d={d} o={o} toast={toast} act={act} />)}</div>
         </div>
       ))}
       <div className="grid2">{trip.orders.map((o) => (
         <div key={o.id} className="ticket">
           <div className="main"><div className="kind">{o.kind.toUpperCase()} · {o.supplier}</div><h4>{o.title}</h4>
             <div className="refs">PNR {o.confirmation_code ?? "—"} · {o.supplier_ref}</div>
-            <span className={`status ${o.status}`}>{o.status}</span> <MoneyText m={o.amount} /></div>
+            <span className={`status ${o.status}`}>{o.status}</span> <MoneyText m={o.amount} />
+            {o.status === "pending" && <button className="linkish" style={{ marginLeft: 8 }} onClick={() => act("/checkout/reconcile", "Status refreshed")}>Check status</button>}</div>
           <div className="stub">{o.voucher ? <button className="linkish" onClick={() => setV(o)} aria-label="Show voucher"><QR value={o.voucher.code} /></button> : <span className="muted">…</span>}</div>
         </div>))}</div>
       {v && <div className="voucher-full" onClick={() => setV(null)}><div className="v"><h4>{v.title}</h4><QR value={v.voucher.code} size={220} /><div className="code">{v.voucher.code}</div><small className="muted">Signed {v.voucher.signature}… · tap to close</small></div></div>}
@@ -355,6 +421,40 @@ function Forge({ trip }: { trip: Trip }) {
   );
 }
 
+/** Audit chain re-derived in the browser — the server's "verified" flag is a claim, this is the check. */
+function TrustPanel({ trip }: { trip: Trip }) {
+  const [open, setOpen] = useState(false);
+  const [res, setRes] = useState<{ events: LedgerEvent[]; ok: boolean | null; badSeq: number | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ events: LedgerEvent[] }>(`/trips/${trip.id}/ledger`).then(async ({ events }) => {
+      const v = typeof crypto !== "undefined" && crypto.subtle ? await verifyChain(events) : null;
+      live && setRes({ events, ok: v ? v.ok : null, badSeq: v?.badSeq ?? null });
+    }, () => live && setRes(null));
+    return () => { live = false; };
+  }, [trip.id, trip.ledger.head]);
+  const disagree = res && res.ok !== null && res.ok !== trip.ledger.verified;
+  return (
+    <div className="side ledger-mini">
+      <h4>AUDIT LEDGER</h4>
+      <div><span className={trip.ledger.verified ? "ok" : "bad"}>{trip.ledger.verified ? "✓" : "×"} Server</span> · {trip.ledger.count} events</div>
+      <div>{!res ? <span className="muted">Re-checking in browser…</span>
+        : res.ok === null ? <span className="muted">Browser hashing needs HTTPS</span>
+        : <span className={res.ok ? "ok" : "bad"}>{res.ok ? "✓ Re-verified in your browser" : `× Broken at event #${res.badSeq}`}</span>}</div>
+      {disagree && <div className="bad">Server and browser disagree — do not trust this trail.</div>}
+      <div className="digest">{trip.ledger.head}</div>
+      {res && <button className="linkish" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide" : "Explore"} chain</button>}
+      {open && res && (
+        <ol className="chain">{[...res.events].reverse().map((e) => (
+          <li key={e.seq} className={res.badSeq != null && e.seq >= res.badSeq ? "broken" : ""}>
+            <span className="seq">#{e.seq}</span>
+            <span><b>{e.type}</b> {e.summary}<small>{e.actor} · {e.ts.slice(11, 19)} · {e.hash.slice(0, 10)} ← {e.prev_hash.slice(0, 6)}</small></span>
+          </li>))}</ol>
+      )}
+    </div>
+  );
+}
+
 /* ---------- workspace ---------- */
 type Act = (path: string | null, ok?: string, body?: unknown) => Promise<void>;
 const TABS = ["Compare", "Itinerary", "Verify", "My Trip", "Forge"] as const;
@@ -369,7 +469,7 @@ function Workspace() {
   const trip = t.data;
   const [tab, setTab] = useState<Tab>("Compare");
   const stage = useRef<string>();
-  useEffect(() => { if (trip && stage.current !== trip.stage) { stage.current && setTab(TAB_FOR[trip.stage]); stage.current = trip.stage; } }, [trip?.stage]); // eslint-disable-line
+  useEffect(() => { if (trip && stage.current !== trip.stage) { setTab(TAB_FOR[trip.stage]); stage.current = trip.stage; } }, [trip?.stage]); // eslint-disable-line
   useTripEvents(id, () => { setLive(true); t.reload(); });
 
   const act: Act = async (path, ok, body = {}) => {
@@ -412,9 +512,7 @@ function Workspace() {
         <aside className="col sidecol">
           {costs ? <Receipt costs={costs} /> : <div className="empty">Costs appear once a plan is chosen.</div>}
           {sel && <div className="side"><h4>CHECKS</h4><Checks checks={sel.checks} /></div>}
-          <div className="side ledger-mini"><h4>AUDIT LEDGER</h4>
-            <span className={trip.ledger.verified ? "ok" : "bad"}>{trip.ledger.verified ? "✓ Chain verified" : "× Chain broken"}</span> · {trip.ledger.count} entries
-            <div className="digest">{trip.ledger.head}</div></div>
+          <TrustPanel trip={trip} />
         </aside>
       </div>
       <nav className="mobile-nav">{TABS.map((x) => <button key={x} aria-pressed={tab === x} onClick={() => setTab(x)}>{x}</button>)}</nav>

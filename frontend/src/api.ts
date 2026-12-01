@@ -22,7 +22,7 @@ export type Trip = {
   checkout: any; revision: { number: number; reason: string; itinerary: Item[]; costs: Costs } | null;
   revisions: { number: number; reason: string; total: Money; created_at: string }[];
   orders: any[]; disruptions: any[]; receipts: any[]; ledger: { verified: boolean; count: number; head: string };
-  market: { mode: string; force_next: boolean }; updated_at: string;
+  market: { mode: string; force_next: boolean }; updated_at: string; server_now?: string;
 };
 
 const TOKEN = "waypoint.token";

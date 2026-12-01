@@ -55,7 +55,7 @@ def trip_view(ctx: Ctx, t: Trip) -> dict[str, Any]:
                       "scope_digest": r.scope_digest, "created_at": r.created_at.isoformat(),
                       "expires_at": r.expires_at.isoformat(), "consumed": r.consumed_at is not None} for r in rcps],
         "ledger": ledger.verify(ctx, t.id),
-        "market": ctx.supplier.market(t.id),
+        "market": ctx.supplier.market(t.id), "server_now": ctx.clock.now().isoformat(),
     }
 
 

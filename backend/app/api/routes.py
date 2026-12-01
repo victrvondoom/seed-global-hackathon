@@ -244,8 +244,8 @@ def apply_option(did: str, oid: str, body: ResolveIn, trip: Trip = Depends(owned
 def get_ledger(trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
     evs = ledger.events(ctx, trip.id)
     return {**ledger.verify(ctx, trip.id), "events": [
-        {"seq": e.seq, "type": e.type, "actor": e.actor, "summary": e.summary, "ts": e.ts, "hash": e.hash,
-         "prev_hash": e.prev_hash} for e in evs]}
+        {"seq": e.seq, "type": e.type, "actor": e.actor, "summary": e.summary, "ts": e.ts, "payload": e.payload,
+         "hash": e.hash, "prev_hash": e.prev_hash} for e in evs]}
 
 
 @router.get("/trips/{trip_id}/forge")
