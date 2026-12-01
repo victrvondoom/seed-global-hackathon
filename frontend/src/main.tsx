@@ -1,0 +1,427 @@
+import "@fontsource/oswald/500.css";
+import "@fontsource/oswald/600.css";
+import "@fontsource/oswald/700.css";
+import "@fontsource/instrument-serif/400-italic.css";
+import "@fontsource/instrument-sans/400.css";
+import "@fontsource/instrument-sans/600.css";
+import "@fontsource/jetbrains-mono/400.css";
+import "./styles.css";
+
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { api, dayLabel, ensureSession, fmt, hm, useAsync, useTripEvents } from "./api";
+import type { Item, Message, Part, Plan, Trip } from "./api";
+import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./components";
+
+/* ---------- toast ---------- */
+const ToastCtx = createContext<(msg: string, err?: boolean) => void>(() => {});
+const useToast = () => useContext(ToastCtx);
+function ToastHost({ children }: { children: React.ReactNode }) {
+  const [t, setT] = useState<{ msg: string; err?: boolean } | null>(null);
+  const timer = useRef<number>();
+  const show = (msg: string, err?: boolean) => {
+    setT({ msg, err }); clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setT(null), 3200);
+  };
+  return <ToastCtx.Provider value={show}>{children}{t && <div className={`toast${t.err ? " err" : ""}`} role="status">{t.msg}</div>}</ToastCtx.Provider>;
+}
+
+/** Press "/" anywhere to jump to the composer. */
+function useSlashFocus(ref: React.RefObject<HTMLInputElement | HTMLTextAreaElement>) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") { e.preventDefault(); ref.current?.focus(); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [ref]);
+}
+
+/* ---------- landing ---------- */
+const IDEAS = ["Goa for 4 nights next month, 2 adults, under ₹60k", "Weekend in Jaipur from Delhi", "Family trip to Kerala in March"];
+
+function Hills() {
+  // Rolling green hills with a lone walker: calm, open ground before the trip begins.
+  return (
+    <svg className="hills" viewBox="0 0 1440 260" preserveAspectRatio="none" aria-hidden>
+      <defs>
+        <linearGradient id="h1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5f9e3a" /><stop offset="1" stopColor="#2f6a1f" /></linearGradient>
+        <linearGradient id="h2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7cb94a" /><stop offset="1" stopColor="#3d7d25" /></linearGradient>
+      </defs>
+      <path d="M0 140 C 240 40 420 60 640 120 S 1100 40 1440 110 V260 H0Z" fill="url(#h1)" opacity=".75" />
+      <path d="M0 200 C 300 120 520 150 760 190 S 1180 140 1440 180 V260 H0Z" fill="url(#h2)" />
+      <g transform="translate(980 166)"><circle cx="0" cy="-15" r="3" fill="#f3c9a8" /><rect x="-3" y="-12" width="6" height="9" rx="2" fill="#fff" /><rect x="-3" y="-3" width="6" height="9" rx="1" fill="#2b4fa8" /></g>
+    </svg>
+  );
+}
+
+function Globe({ dests }: { dests: any[] }) {
+  const pts = useMemo(() => dests.map((d) => ({ ...d, x: 280 + (d.lng - 80) * 9, y: 280 - (d.lat - 20) * 11 })), [dests]);
+  const [hover, setHover] = useState<string | null>(null);
+  return (
+    <div className="globe-wrap">
+      <svg viewBox="0 0 560 560" role="img" aria-label="Destinations Waypoint can plan">
+        <circle cx="280" cy="280" r="250" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.14)" />
+        {[200, 140, 80].map((r) => <circle key={r} cx="280" cy="280" r={r} fill="none" stroke="rgba(255,255,255,.07)" />)}
+        {pts.map((p, i) => i > 0 && <path key={"l" + p.code} d={`M${pts[0].x} ${pts[0].y} Q 280 160 ${p.x} ${p.y}`} fill="none" stroke="rgba(243,107,33,.25)" strokeDasharray="3 5" />)}
+        {pts.map((p) => (
+          <g key={p.code} onMouseEnter={() => setHover(p.code)} onMouseLeave={() => setHover(null)}>
+            <circle cx={p.x} cy={p.y} r={hover === p.code ? 7 : 4.5} fill="#f36b21" />
+            <text x={p.x + 9} y={p.y + 4} fill="#fff" fontSize="12" opacity={hover === p.code ? 1 : 0.7}>{p.city}{hover === p.code && p.climate_now ? ` · ${p.climate_now.high_c}°` : ""}</text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function Landing() {
+  const nav = useNavigate();
+  const toast = useToast();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useSlashFocus(input);
+  const dests = useAsync(() => api<any[]>("/catalog/destinations"), []);
+  const trips = useAsync(async () => { await ensureSession(); return api<any[]>("/trips"); }, []);
+
+  const start = async (q = text) => {
+    setBusy(true);
+    try {
+      await ensureSession();
+      const t = await api<Trip>("/trips", { body: {} });
+      if (q.trim()) await api(`/trips/${t.id}/messages`, { body: { text: q.trim() } });
+      nav(`/trips/${t.id}`);
+    } catch (e: any) { toast(e.message, true); setBusy(false); }
+  };
+
+  return (
+    <div className="landing">
+      <div className="tricolor"><i /><i /><i /></div>
+      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><span className="live">Prices verified live</span></header>
+      <main className="landing-hero">
+        <div>
+          <h1 className="wordmark">WAYPOINT<span>.</span></h1>
+          <p className="tag">Plan it. Verify it. Book it. Adapt.</p>
+          <p className="lede">Tell us the trip in your own words. Every price is checked with the supplier, and nothing is booked without your signed approval.</p>
+          <form className="composer-hero" onSubmit={(e) => { e.preventDefault(); start(); }}>
+            <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Where to? Press / to type" aria-label="Describe your trip" />
+            <button className="btn" disabled={busy}>{busy ? "Starting…" : "Plan trip"}</button>
+          </form>
+          <div className="ideas">{IDEAS.map((i) => <button key={i} type="button" className="idea" onClick={() => start(i)} disabled={busy}>{i}</button>)}</div>
+          <div className="rail-lite">{["Plan", "Verify", "Book", "Adapt"].map((s) => <div key={s}>{s.toUpperCase()}</div>)}</div>
+          <div className="stats"><span><b>{dests.data?.length ?? "—"}</b>destinations</span><span><b>0</b>invented prices</span><span><b>HMAC</b>signed approvals</span></div>
+        </div>
+        <Globe dests={dests.data ?? []} />
+      </main>
+      {!!trips.data?.length && (
+        <section className="trips-strip">
+          <h2>Your trips</h2>
+          <div className="trip-chips">{trips.data.slice(0, 8).map((t) => (
+            <Link key={t.id} to={`/trips/${t.id}`} className="trip-chip">{t.title}<small>{t.stage} · {new Date(t.updated_at).toLocaleDateString("en-IN")}</small></Link>
+          ))}</div>
+        </section>
+      )}
+      <Hills />
+    </div>
+  );
+}
+
+/* ---------- chat ---------- */
+function Bubble({ m, trip, onAction, onPick }: { m: Message; trip: Trip; onAction: (a: any) => void; onPick: (id: string) => void }) {
+  const plans = trip.search?.plans ?? [];
+  return (
+    <div className={`bubble ${m.role}`}>
+      {m.parts.map((p: Part, i) => {
+        switch (p.type) {
+          case "text": return m.role === "assistant" ? <p key={i} className="say">{p.text}</p> : <span key={i}>{p.text}</span>;
+          case "understood": return <div key={i}><div className="understood">{p.items.map((u: any, j: number) => <span key={j}><b>{u.label ?? u.slot}</b>{u.value ?? u.text}</span>)}</div><div className="source">from {p.source}</div></div>;
+          case "choices": return <div key={i} className="choices">{p.options.map((o: any) => (
+            <button key={o.label} className="choice" onClick={() => onAction({ slot: p.slot, value: o.value, label: o.label })}>
+              {o.tag && <span className="chiptag">{o.tag} </span>}{o.label} {o.detail && <small>{o.detail}</small>}
+            </button>))}</div>;
+          case "trace": return <div key={i} className="trace">{p.calls.slice(0, 4).map((c: any, j: number) => <div key={j}><code>{c.op ?? c.name}</code><span>{c.supplier ?? ""} {c.ms != null ? `${c.ms}ms` : ""}</span></div>)}</div>;
+          case "notice": return <div key={i} className={`notice ${p.tone}`}>{p.text}</div>;
+          case "plans": return <div key={i} className="planpills">{plans.filter((pl) => p.plan_ids.includes(pl.id)).map((pl) => (
+            <button key={pl.id} className="planpill" onClick={() => onPick(pl.id)}><span>{pl.name}</span><span className="num">{fmt(pl.costs.total)}</span></button>))}</div>;
+          case "action": return <button key={i} className="btn small" style={{ marginTop: 10 }} onClick={() => onAction({ action: p.action })}>{p.label}</button>;
+          default: return null;
+        }
+      })}
+    </div>
+  );
+}
+
+function Chat({ trip, onTrip, onPick }: { trip: Trip; onTrip: () => void; onPick: (id: string) => void }) {
+  const toast = useToast();
+  const [msgs, setMsgs] = useState<Message[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const log = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useSlashFocus(box);
+  useEffect(() => { api<Message[]>(`/trips/${trip.id}/messages`).then(setMsgs, () => {}); }, [trip.id]);
+  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" }); }, [msgs, busy]);
+
+  const send = async (body: { text?: string; action?: any }) => {
+    if (body.action?.action === "recheck") { onTrip(); return; }
+    setBusy(true);
+    try {
+      const r = await api<{ messages: Message[] }>(`/trips/${trip.id}/messages`, { body });
+      setMsgs((m) => [...m, ...r.messages]); setText(""); onTrip();
+    } catch (e: any) { toast(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <section className="col chatcol" aria-label="Copilot">
+      <div className="chatlog" ref={log} aria-live="polite">
+        {msgs.map((m) => <Bubble key={m.id} m={m} trip={trip} onAction={(a) => send({ action: a })} onPick={onPick} />)}
+        {busy && <div className="typing"><i /><i /><i /></div>}
+      </div>
+      <form className="composer" onSubmit={(e) => { e.preventDefault(); text.trim() && send({ text: text.trim() }); }}>
+        <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Change dates, budget, travellers…  ( / )"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); text.trim() && send({ text: text.trim() }); } }} />
+        <button className="btn" disabled={busy || !text.trim()} aria-label="Send">↑</button>
+      </form>
+    </section>
+  );
+}
+
+/* ---------- panels ---------- */
+function Compare({ trip, act }: { trip: Trip; act: Act }) {
+  const plans = trip.search?.plans ?? [];
+  if (!plans.length) return <div className="empty"><span className="serif">No plans yet.</span>Tell the copilot where, when and who's going — plans appear here with verified prices.</div>;
+  const cheapest = Math.min(...plans.map((p) => p.costs.total.amount_minor));
+  return (
+    <>
+      <p className="panel-sub">Three strategies, same trip. Scores weigh value, comfort and experience.</p>
+      <div className="plans">{plans.map((p: Plan) => {
+        const sel = trip.selected_plan_id === p.id;
+        return (
+          <article key={p.id} className={`plan${sel ? " selected" : ""}`}>
+            <div className="plan-head">
+              <div className="name"><h3>{p.name}</h3>{p.within_budget != null && <span className={`fit ${p.within_budget ? "ok" : "over"}`}>{p.within_budget ? "Within budget" : `Over ${fmt(p.budget_delta)}`}</span>}</div>
+              <p>{p.headline}</p>
+            </div>
+            <div className="plan-total num">{fmt(p.costs.total)}<small>{p.costs.total.amount_minor === cheapest ? "lowest" : `+${fmt({ ...p.costs.total, amount_minor: p.costs.total.amount_minor - cheapest })}`}</small></div>
+            <div className="scorebar" title={`Score ${p.score}`}><i style={{ width: `${Math.min(100, p.score)}%` }} /></div>
+            <ul>{p.highlights.slice(0, 4).map((h) => <li key={h}>{h}</li>)}</ul>
+            <div className="plan-lines">{p.costs.lines.map((l) => <div key={l.key} className={l.source === "estimate" ? "est" : ""}><span>{l.label}</span><span className="num">{fmt(l.amount)}</span></div>)}</div>
+            <div className="plan-foot">
+              {sel ? <button className="btn" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Verify prices →</button>
+                : <button className="btn ghost" onClick={() => act(`/plans/${p.id}/select`, `${p.name} selected`)}>Choose {p.name}</button>}
+            </div>
+          </article>
+        );
+      })}</div>
+    </>
+  );
+}
+
+const ICON: Record<string, string> = { flight: "✈", hotel: "⌂", activity: "★", transfer: "🚕", meal: "🍽", leg: "·" };
+function Itinerary({ items }: { items: Item[] }) {
+  const days = [...new Set(items.map((i) => i.day))];
+  const [day, setDay] = useState<number | null>(null);
+  if (!items.length) return <div className="empty"><span className="serif">Nothing scheduled.</span>Pick a plan to see it day by day.</div>;
+  return (
+    <>
+      <div className="dayfilter">
+        <button aria-pressed={day === null} onClick={() => setDay(null)}>All days</button>
+        {days.map((d) => <button key={d} aria-pressed={day === d} onClick={() => setDay(d)}>Day {d}</button>)}
+        <button className="linkish noprint" style={{ marginLeft: "auto" }} onClick={() => window.print()}>Print</button>
+      </div>
+      <div className="days">{days.filter((d) => day == null || d === day).map((d) => {
+        const its = items.filter((i) => i.day === d);
+        return (
+          <section key={d} className="day">
+            <h3>Day {d} <small>{dayLabel(its[0].date)}</small></h3>
+            {its.map((i) => (
+              <div key={i.id} className={`stop k-${i.kind} s-${i.status}${i.kind === "leg" || i.kind === "transfer" ? " leg" : ""}`}>
+                <div className="t">{hm(i.start)}{i.end && <s>{hm(i.end)}</s>}</div>
+                <div className="pin"><i /></div>
+                <div className="card"><b>{ICON[i.kind] ?? ""} {i.title}{i.status !== "planned" && <span className={`badge ${i.status}`}>{i.status.replace("_", " ")}</span>}</b>{i.subtitle && <small>{i.subtitle}</small>}</div>
+                <div className="price">{i.cost ? fmt(i.cost) : ""}</div>
+              </div>
+            ))}
+          </section>
+        );
+      })}</div>
+    </>
+  );
+}
+
+function Verify({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string, e?: boolean) => void }) {
+  const co = trip.checkout;
+  const [busy, setBusy] = useState(false);
+  if (!co) return <div className="empty"><span className="serif">Not verified yet.</span>Choose a plan in Compare, then recheck prices with every supplier.</div>;
+  const moved = co.previous_total.amount_minor !== co.total.amount_minor;
+  const book = async () => {
+    setBusy(true);
+    try {
+      const r = await api(`/trips/${trip.id}/checkout/approve`, { body: { scope_digest: co.digest, amount_minor: co.total.amount_minor, currency: co.total.currency } });
+      await api(`/trips/${trip.id}/checkout/execute`, { body: { receipt_id: r.receipt_id }, headers: { "Idempotency-Key": crypto.randomUUID() } });
+      toast("Booked. Vouchers are in My Trip.");
+      await act(null);
+    } catch (e: any) { toast(e.message, true); } finally { setBusy(false); }
+  };
+  return (
+    <div className="verify">
+      <div className="pricebox">
+        <div className="row">{moved && <span className="was num">{fmt(co.previous_total)}</span>}<SplitFlap text={fmt(co.total)} /></div>
+        <p>{moved ? `Suppliers moved the price by ${fmt({ ...co.total, amount_minor: co.total.amount_minor - co.previous_total.amount_minor }, true)}.` : "Every price matched the supplier."} Valid until {hm(co.valid_until)}.</p>
+        <div className="actions">
+          <button className="btn" disabled={busy || co.unavailable?.length || trip.workflow === "done"} onClick={book}>{busy ? "Booking…" : `Approve & book ${fmt(co.total)}`}</button>
+          <button className="btn ghost" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Recheck</button>
+          <button className="btn ghost" onClick={() => act("/plans/release", "Back to plans")}>Change plan</button>
+        </div>
+      </div>
+      {!!co.changes?.length && <div className="changes">{co.changes.map((c: any) => <div key={c.component} className="change"><span>{c.title ?? c.component}<small>was {fmt(c.previous)}</small></span><MoneyText m={c.delta} signed /></div>)}</div>}
+      <Checks checks={co.checks ?? []} />
+      <div className="digest">Approval scope · {co.digest}</div>
+    </div>
+  );
+}
+
+function MyTrip({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string, e?: boolean) => void }) {
+  const [v, setV] = useState<any>(null);
+  if (!trip.orders.length) return <div className="empty"><span className="serif">Nothing booked yet.</span>Approve a verified plan and your tickets land here.</div>;
+  const apply = async (d: any, o: any) => {
+    try {
+      let receipt_id: string | undefined;
+      if (o.requires_approval) receipt_id = (await api(`/trips/${trip.id}/disruptions/${d.id}/options/${o.id}/approve`, { body: { scope_digest: o.scope_digest, amount_minor: o.delta.amount_minor } })).receipt_id;
+      await api(`/trips/${trip.id}/disruptions/${d.id}/options/${o.id}/apply`, { body: { receipt_id } });
+      toast("Trip updated"); act(null);
+    } catch (e: any) { toast(e.message, true); }
+  };
+  return (
+    <>
+      {trip.disruptions.filter((d) => d.status === "open").map((d) => (
+        <div key={d.id} style={{ marginBottom: 20 }}>
+          <div className="alert">⚠ {d.summary}</div>
+          <ul className="impacts">{d.impacts.map((im: any, i: number) => <li key={i} className={im.severity}>{im.title}</li>)}</ul>
+          <div className="options">{d.options.map((o: any) => (
+            <div key={o.id} className={`option${o.recommended ? " rec" : ""}`}>
+              <h4>{o.title}<MoneyText m={o.delta} signed /></h4>
+              {o.requires_approval && <span className="needs">NEEDS APPROVAL</span>}
+              <p>New total {fmt(o.new_total)}</p>
+              <button className={`btn small${o.recommended ? "" : " ghost"}`} onClick={() => apply(d, o)}>Choose</button>
+            </div>))}</div>
+        </div>
+      ))}
+      <div className="grid2">{trip.orders.map((o) => (
+        <div key={o.id} className="ticket">
+          <div className="main"><div className="kind">{o.kind.toUpperCase()} · {o.supplier}</div><h4>{o.title}</h4>
+            <div className="refs">PNR {o.confirmation_code ?? "—"} · {o.supplier_ref}</div>
+            <span className={`status ${o.status}`}>{o.status}</span> <MoneyText m={o.amount} /></div>
+          <div className="stub">{o.voucher ? <button className="linkish" onClick={() => setV(o)} aria-label="Show voucher"><QR value={o.voucher.code} /></button> : <span className="muted">…</span>}</div>
+        </div>))}</div>
+      {v && <div className="voucher-full" onClick={() => setV(null)}><div className="v"><h4>{v.title}</h4><QR value={v.voucher.code} size={220} /><div className="code">{v.voucher.code}</div><small className="muted">Signed {v.voucher.signature}… · tap to close</small></div></div>}
+      <div className="lab">
+        <h4>SIMULATOR LAB</h4><p>Rehearse a disruption and watch Waypoint adapt the plan.</p>
+        <div className="row">
+          <button className="btn small" onClick={() => act("/lab/delay", "Delay injected", { component: "flight_out", minutes: 180 })}>Delay outbound 3h</button>
+          <button className="btn small ghost" onClick={() => act("/lab/market", "Next fare will move", { force_fare_move: true })}>Force fare move</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Forge({ trip }: { trip: Trip }) {
+  const f = useAsync(() => api(`/trips/${trip.id}/forge`), [trip.id, trip.updated_at]);
+  if (f.error) return <div className="empty"><span className="serif">Not enough to forecast.</span>{f.error}</div>;
+  if (!f.data) return <div className="loading">Forecasting…</div>;
+  const s = f.data.series as any[];
+  const max = Math.max(...s.map((x) => x.p90 ?? x.p50)), W = 520, H = 200;
+  const x = (i: number) => 30 + (i * (W - 60)) / Math.max(1, s.length - 1), y = (v: number) => H - 20 - (v / max) * (H - 40);
+  const line = (k: string) => s.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p[k] ?? p.p50)}`).join(" ");
+  return (
+    <div className="forge">
+      <div className="chart">
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Trip cost forecast">
+          <path d={`${line("p90")} ${s.map((_, i) => `L${x(s.length - 1 - i)} ${y(s[s.length - 1 - i].p10 ?? s[s.length - 1 - i].p50)}`).join(" ")} Z`} fill="rgba(243,107,33,.12)" />
+          <path d={line("p50")} fill="none" stroke="#f36b21" strokeWidth="2.5" />
+          {s.map((p, i) => <text key={i} x={x(i)} y={H - 4} fontSize="11" textAnchor="middle" fill="#8088a8">{p.year}</text>)}
+        </svg>
+        <p className="disclaimer">Same trip, priced forward at {f.data.growth_pct}%/yr with a 90% band. Basis: {f.data.basis}.</p>
+      </div>
+      <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+        <div className={`signal${f.data.signal.code === "wait" ? " wait" : ""}`}>SIGNAL<b>{f.data.signal.headline}</b>{f.data.signal.reason}</div>
+        <div className="driver"><span>Price buffer (90%)</span>{fmt(f.data.signal.buffer)}</div>
+        <div className="driver"><span>Days to departure</span>{f.data.days_to_departure}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- workspace ---------- */
+type Act = (path: string | null, ok?: string, body?: unknown) => Promise<void>;
+const TABS = ["Compare", "Itinerary", "Verify", "My Trip", "Forge"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_FOR: Record<string, Tab> = { plan: "Compare", verify: "Verify", book: "Verify", adapt: "My Trip" };
+
+function Workspace() {
+  const { id } = useParams();
+  const toast = useToast();
+  const [live, setLive] = useState(false);
+  const t = useAsync(async () => { await ensureSession(); return api<Trip>(`/trips/${id}`); }, [id]);
+  const trip = t.data;
+  const [tab, setTab] = useState<Tab>("Compare");
+  const stage = useRef<string>();
+  useEffect(() => { if (trip && stage.current !== trip.stage) { stage.current && setTab(TAB_FOR[trip.stage]); stage.current = trip.stage; } }, [trip?.stage]); // eslint-disable-line
+  useTripEvents(id, () => { setLive(true); t.reload(); });
+
+  const act: Act = async (path, ok, body = {}) => {
+    try { if (path) await api(`/trips/${id}${path}`, { body }); await t.reload(); ok && toast(ok); }
+    catch (e: any) { toast(e.message, true); }
+  };
+  const share = () => navigator.clipboard?.writeText(location.href).then(() => toast("Link copied"), () => toast("Copy failed", true));
+
+  if (t.error) return <div className="loading">{t.error} · <Link to="/">Home</Link></div>;
+  if (!trip) return <div className="loading">Loading trip…</div>;
+  const sel = trip.search?.plans.find((p) => p.id === trip.selected_plan_id);
+  const items = trip.revision?.itinerary ?? sel?.itinerary ?? trip.search?.plans[0]?.itinerary ?? [];
+  const costs = trip.revision?.costs ?? sel?.costs;
+  const openDisruption = trip.disruptions.some((d) => d.status === "open");
+  const i = trip.intent ?? {};
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <Link to="/" className="brand">W<i>.</i></Link>
+        <div className="route"><span className="codes">{i.origin ?? "···"}<em>→</em>{i.destination ?? "···"}</span>
+          <span className="meta">{trip.title}{i.nights ? ` · ${i.nights} nights` : ""}</span></div>
+        <StageRail stage={trip.stage} />
+        <button className="btn small ghost noprint" onClick={share}>Share</button>
+        <span className={`live${live ? "" : " off"}`}>{live ? "Live" : "Idle"}</span>
+      </header>
+      <div className="work">
+        <Chat trip={trip} onTrip={() => t.reload()} onPick={(pid) => act(`/plans/${pid}/select`, "Plan selected").then(() => setTab("Compare"))} />
+        <main className="col maincol">
+          <div className="tabs" role="tablist">{TABS.map((x) => (
+            <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x}{x === "My Trip" && openDisruption && <span className="dot" />}</button>))}</div>
+          <div className="panel" key={tab}>
+            {tab === "Compare" && <Compare trip={trip} act={act} />}
+            {tab === "Itinerary" && <Itinerary items={items} />}
+            {tab === "Verify" && <Verify trip={trip} act={act} toast={toast} />}
+            {tab === "My Trip" && <MyTrip trip={trip} act={act} toast={toast} />}
+            {tab === "Forge" && <Forge trip={trip} />}
+          </div>
+        </main>
+        <aside className="col sidecol">
+          {costs ? <Receipt costs={costs} /> : <div className="empty">Costs appear once a plan is chosen.</div>}
+          {sel && <div className="side"><h4>CHECKS</h4><Checks checks={sel.checks} /></div>}
+          <div className="side ledger-mini"><h4>AUDIT LEDGER</h4>
+            <span className={trip.ledger.verified ? "ok" : "bad"}>{trip.ledger.verified ? "✓ Chain verified" : "× Chain broken"}</span> · {trip.ledger.count} entries
+            <div className="digest">{trip.ledger.head}</div></div>
+        </aside>
+      </div>
+      <nav className="mobile-nav">{TABS.map((x) => <button key={x} aria-pressed={tab === x} onClick={() => setTab(x)}>{x}</button>)}</nav>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /></Routes></ToastHost></BrowserRouter>,
+);
