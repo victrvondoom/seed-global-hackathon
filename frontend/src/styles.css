@@ -414,3 +414,9 @@ h2.panel { font-family: var(--display); font-weight: 600; font-size: 28px; margi
 .chain li.broken { color: var(--red); }
 .chain .seq { font-family: var(--mono); color: var(--ink-3); }
 .chain small { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+
+/* ---------- live globe ---------- */
+.live-globe { aspect-ratio: auto; touch-action: none; }
+.live-globe canvas { width: 100%; display: block; }
+.globe-tip { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); background: rgba(7,15,56,.9); border: 1px solid var(--navy-line); border-radius: 10px; padding: 7px 12px; font-size: 13px; color: #fff; text-align: center; pointer-events: none; max-width: 90%; }
+.globe-tip small { display: block; color: #ffb991; font-size: 11.5px; }

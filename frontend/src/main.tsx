@@ -14,6 +14,7 @@ import { api, dayLabel, ensureSession, fmt, hm, useAsync, useTripEvents } from "
 import type { Item, Message, Part, Plan, Trip } from "./api";
 import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./components";
 import { verifyChain, verifyScope } from "./trust";
+import { LiveGlobe } from "./globe";
 import type { LedgerEvent, Verdict } from "./trust";
 
 /* ---------- toast ---------- */
@@ -59,26 +60,6 @@ function Hills() {
   );
 }
 
-function Globe({ dests }: { dests: any[] }) {
-  const pts = useMemo(() => dests.map((d) => ({ ...d, x: 280 + (d.lng - 80) * 9, y: 280 - (d.lat - 20) * 11 })), [dests]);
-  const [hover, setHover] = useState<string | null>(null);
-  return (
-    <div className="globe-wrap">
-      <svg viewBox="0 0 560 560" role="img" aria-label="Destinations Waypoint can plan">
-        <circle cx="280" cy="280" r="250" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.14)" />
-        {[200, 140, 80].map((r) => <circle key={r} cx="280" cy="280" r={r} fill="none" stroke="rgba(255,255,255,.07)" />)}
-        {pts.map((p, i) => i > 0 && <path key={"l" + p.code} d={`M${pts[0].x} ${pts[0].y} Q 280 160 ${p.x} ${p.y}`} fill="none" stroke="rgba(243,107,33,.25)" strokeDasharray="3 5" />)}
-        {pts.map((p) => (
-          <g key={p.code} onMouseEnter={() => setHover(p.code)} onMouseLeave={() => setHover(null)}>
-            <circle cx={p.x} cy={p.y} r={hover === p.code ? 7 : 4.5} fill="#f36b21" />
-            <text x={p.x + 9} y={p.y + 4} fill="#fff" fontSize="12" opacity={hover === p.code ? 1 : 0.7}>{p.city}{hover === p.code && p.climate_now ? ` · ${p.climate_now.high_c}°` : ""}</text>
-          </g>
-        ))}
-      </svg>
-    </div>
-  );
-}
-
 function Landing() {
   const nav = useNavigate();
   const toast = useToast();
@@ -116,7 +97,7 @@ function Landing() {
           <div className="rail-lite">{["Plan", "Verify", "Book", "Adapt"].map((s) => <div key={s}>{s.toUpperCase()}</div>)}</div>
           <div className="stats"><span><b>{dests.data?.length ?? "—"}</b>destinations</span><span><b>0</b>invented prices</span><span><b>HMAC</b>signed approvals</span></div>
         </div>
-        <Globe dests={dests.data ?? []} />
+        <LiveGlobe dests={dests.data ?? []} onPick={(d) => { setText(`${d.city} for 4 nights next month, 2 adults`); input.current?.focus(); }} />
       </main>
       {!!trips.data?.length && (
         <section className="trips-strip">
