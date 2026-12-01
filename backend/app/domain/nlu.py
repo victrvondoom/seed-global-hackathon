@@ -8,6 +8,8 @@ from datetime import date, time, timedelta
 from app.domain.intent import IntentPatch, Travellers
 from app.domain.money import Money
 
+from app.suppliers.simulator.catalog import DESTINATIONS  # noqa: E402
+
 ALIASES: dict[str, str] = {
     "chennai": "MAA", "madras": "MAA", "maa": "MAA",
     "kochi": "COK", "cochin": "COK", "ernakulam": "COK", "fort kochi": "COK", "alleppey": "COK",
@@ -236,6 +238,9 @@ def parse_places(t: str) -> tuple[str | None, str | None, list[str]]:
         elif origin is None:
             origin = c
     unknown = []
+    if dest and dest not in DESTINATIONS:  # a departure-only gateway (London, Paris…) can't be planned as a destination
+        unknown.append(next(t[s:e] for s, e, c in taken if c == dest))
+        dest = None
     for m in re.finditer(r"\b(?:to|visit|in)\s+([a-z]{4,}(?:\s[a-z]{4,})?)", t):
         word = m.group(1)
         first = word.split()[0]

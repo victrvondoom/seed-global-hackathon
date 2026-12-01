@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -53,6 +54,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(DomainError)
     async def domain_error(_: Request, e: DomainError) -> JSONResponse:
         return JSONResponse({"error": {"code": e.code, "message": e.message, "details": e.details}}, status_code=e.status_code)
+
+    @app.exception_handler(Exception)
+    async def unexpected(request: Request, e: Exception) -> JSONResponse:
+        ref = secrets.token_hex(4)
+        logging.getLogger("waypoint").exception("unhandled error ref=%s on %s %s", ref, request.method, request.url.path)
+        return JSONResponse({"error": {"code": "internal", "message": f"Something went wrong on our side (ref {ref}). If you were booking, check My Trip before retrying — retries with the same request are safe.",
+                                       "details": {"ref": ref}}}, status_code=500)
 
     @app.exception_handler(StaleDataError)
     async def stale(_: Request, e: StaleDataError) -> JSONResponse:

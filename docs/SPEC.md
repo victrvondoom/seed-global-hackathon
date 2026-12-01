@@ -276,3 +276,24 @@ Each country page shows:
 - "Plan a trip" where the simulator has inventory.
 
 **Rate limits:** sources are spaced per host and honour `Retry-After`; partial results are labelled. Set `WAYPOINT_HTTP_CONTACT` so public APIs can reach the operator. Wikimedia asks for this, and it throttles anonymous clients on shared IPs.
+
+## 10. Real-scenario sweep
+
+`backend/scripts/scenarios.py` drives a running API the way real users and buggy clients do. It covers:
+- **Messy input:** informal Indian English, Hindi and Arabic, emoji, 1,000-character and injection text, impossible dates, absurd budgets and groups.
+- **Flow abuse:** double approvals, wrong amounts, fake receipts, parallel executes, applying twice, chatting on a booked trip.
+- **Concurrency:** parallel chat on one trip.
+- **Odd inputs:** unusual country codes, non-Latin names.
+
+It reports every 5xx.
+
+**Bugs it found, now fixed and covered by `tests/test_scenarios.py`:**
+1. **"goa for 0 nights" / "40 nights" crashed with a 500.** Trip validation rejected the parsed value. Now it's refused with a notice ("Trips can be 1–21 nights…").
+2. **"Trip to Paris" was accepted as a destination after the world-origins change.** CDG was taken as the destination and the user hit a misleading "try different dates" three steps later. Departure-only gateways are now treated as unknown places, and the reply links the live World page for that country.
+3. **Unhandled errors dropped the connection.** Now any unexpected error returns a JSON 500 with a reference ID; details are logged, not leaked.
+
+**Invariants confirmed:**
+- Four parallel executes with one receipt produced exactly one set of orders.
+- Applying a paid disruption option twice charged once.
+- A wrong approval amount is refused.
+- Chat never alters a booked trip.

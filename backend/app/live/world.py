@@ -189,3 +189,12 @@ def weather_now(live: LiveSources, lat: float, lng: float) -> Envelope:
 
 def clean(s: str | None) -> str | None:
     return html.unescape(s) if s else s
+
+
+def find(place: str) -> dict[str, Any] | None:
+    """A country by its name, official name or capital ('paris' → France). For chat hand-offs."""
+    q = place.strip().lower()
+    for c in countries():
+        if q in (c["name"].lower(), c["official"].lower(), (c["capital"] or "").lower(), c["cca2"].lower(), c["cca3"].lower()):
+            return c
+    return None

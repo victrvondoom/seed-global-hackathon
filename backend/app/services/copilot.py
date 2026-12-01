@@ -15,6 +15,7 @@ from app.domain.planner import quick_estimate
 from app.models import ChatMessage, Trip
 from app.services import ledger, trips
 from app.services.runtime import Ctx
+from app.live import world
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, METROS, WORLD_ORIGINS, cross_border
 
 SLOT_PROMPT = {
@@ -218,12 +219,21 @@ def handle(ctx: Ctx, trip: Trip, text: str, action: dict[str, Any] | None) -> li
         return [user_msg, assistant]
 
     select_cmd = next((c for c in patch.commands if c.startswith("select:")), None)
+    # Values outside what we can book are refused with a reason, never passed on to crash validation.
+    if patch.nights is not None and not 1 <= patch.nights <= 21:
+        parts.append({"type": "notice", "tone": "warn",
+                      "text": f"Trips can be 1–21 nights, so I ignored “{patch.nights} nights”"
+                              + (f" and kept {before.nights}." if before.nights else ".")})
+        patch.nights = None
     intent, changed = merge(before, patch)
     problems = rules.check_dates(intent, ctx.clock.today())
     if patch.unknown_places and not (patch.destination or intent.destination):
         names = ", ".join(sorted({d.city for d in DESTINATIONS.values()}))
-        parts.append({"type": "text", "text": f"I can't plan {patch.unknown_places[0].title()} yet — the supplier "
-                                              f"simulator covers {names}."})
+        place = patch.unknown_places[0]
+        country = world.find(place)
+        parts.append({"type": "text", "text": f"I can't plan {place.title()} yet — the supplier simulator covers {names}."
+                      + (f" For live news, alerts, weather and flight searches, open World → {country['name']} (/world/{country['cca2']})."
+                         if country else "")})
     if problems:
         parts.append({"type": "notice", "tone": "warn", "text": problems[0].detail})
         intent, _ = merge(intent, IntentPatch(clear=["start_date"] if problems[0].code.startswith("dates") else ["origin"]))
