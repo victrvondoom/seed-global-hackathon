@@ -15,6 +15,7 @@ import type { Item, Message, Part, Plan, Trip } from "./api";
 import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./components";
 import { verifyChain, verifyScope } from "./trust";
 import { LiveGlobe } from "./globe";
+import { LivePanel } from "./live";
 import type { LedgerEvent, Verdict } from "./trust";
 
 /* ---------- toast ---------- */
@@ -307,7 +308,7 @@ function Verify({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string,
           {!booked && <button className="btn ghost" onClick={() => act("/plans/release", "Back to plans")}>Change plan</button>}
         </div>
       </div>
-      {!!co.changes?.length && <div className="changes">{co.changes.map((c: any) => <div key={c.component} className="change"><span>{c.title ?? c.component}<small>was {fmt(c.previous)}</small></span><MoneyText m={c.delta} signed /></div>)}</div>}
+      {!!co.changes?.length && <div className="changes">{co.changes.map((c: any) => <div key={c.component} className="change"><span>{c.title ?? c.component}<small>was {fmt(c.previous)}{c.reason ? ` · ${c.reason}` : ""}</small></span><MoneyText m={c.delta} signed /></div>)}</div>}
       <div className="changes">
         <h4 className="wysiwys">WHAT YOU SIGN</h4>
         {co.scope?.items?.map((it: any) => <div key={it.quote_id} className="change"><span>{it.title}<small>{it.supplier} · quote {it.quote_id} · terms {String(it.terms_digest).slice(0, 10)}…</small></span><span className="num">{fmt({ amount_minor: it.amount_minor, currency: it.currency })}</span></div>)}
@@ -438,7 +439,7 @@ function TrustPanel({ trip }: { trip: Trip }) {
 
 /* ---------- workspace ---------- */
 type Act = (path: string | null, ok?: string, body?: unknown) => Promise<void>;
-const TABS = ["Compare", "Itinerary", "Verify", "My Trip", "Forge"] as const;
+const TABS = ["Compare", "Itinerary", "Verify", "My Trip", "Live", "Forge"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_FOR: Record<string, Tab> = { plan: "Compare", verify: "Verify", book: "Verify", adapt: "My Trip" };
 
@@ -487,6 +488,7 @@ function Workspace() {
             {tab === "Itinerary" && <Itinerary items={items} />}
             {tab === "Verify" && <Verify trip={trip} act={act} toast={toast} />}
             {tab === "My Trip" && <MyTrip trip={trip} act={act} toast={toast} />}
+            {tab === "Live" && <LivePanel trip={trip} />}
             {tab === "Forge" && <Forge trip={trip} />}
           </div>
         </main>

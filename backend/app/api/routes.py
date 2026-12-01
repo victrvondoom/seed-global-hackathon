@@ -17,6 +17,7 @@ from app.domain import forge
 from app.domain.money import Money
 from app.models import Trip, User
 from app.services import copilot, ledger, trips, views
+from app.services import insights as insights_service
 from app.services.runtime import Ctx
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
 from app.api.deps import current_user, get_ctx, owned_trip
@@ -246,6 +247,11 @@ def get_ledger(trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) ->
     return {**ledger.verify(ctx, trip.id), "events": [
         {"seq": e.seq, "type": e.type, "actor": e.actor, "summary": e.summary, "ts": e.ts, "payload": e.payload,
          "hash": e.hash, "prev_hash": e.prev_hash} for e in evs]}
+
+
+@router.get("/trips/{trip_id}/insights")
+def get_insights(trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
+    return insights_service.build(ctx, trip)
 
 
 @router.get("/trips/{trip_id}/forge")

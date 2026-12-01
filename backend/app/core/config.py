@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     simulator_lab_enabled: bool = True
     fixed_now: datetime | None = None
     chat_rate_per_minute: int = 30
+    live_data_enabled: bool = True  # public evidence feeds (ADS-B, ECB FX, World Bank, OSRM, Open-Meteo)
 
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:

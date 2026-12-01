@@ -215,7 +215,7 @@ def assemble(strategy: Strategy, intent: TripIntent, dest: Destination, out: Fli
         id="d1-flight", day=1, date=start.isoformat(), kind="flight", title=f"Flight {out.origin} → {out.destination}",
         subtitle=f"{out.number} · {out.airline} · {out.fare_family.title()}" + (f" · via {out.via}" if out.via else ""),
         start=iso(out.depart), end=iso(out.arrive), place=airport_place(out.origin), to_place=apt, component="flight_out",
-        cost=out.price, meta={"number": out.number, "from_city": o_city, "to_city": d_city, "seats_left": out.seats_left}))
+        cost=out.price, meta={"number": out.number, "from_city": o_city, "to_city": d_city, "seats_left": out.seats_left, "fare_family": out.fare_family}))
     items.append(ItineraryItem(
         id="d1-pickup", day=1, date=start.isoformat(), kind="transfer", title="Airport pickup",
         subtitle=f"{t_in.provider} · {t_in.vehicle} · driver waits {t_in.terms['wait_min']} min",
@@ -273,7 +273,7 @@ def assemble(strategy: Strategy, intent: TripIntent, dest: Destination, out: Fli
         title=f"Flight {ret.origin} → {ret.destination}",
         subtitle=f"{ret.number} · {ret.airline} · {ret.fare_family.title()}" + (f" · via {ret.via}" if ret.via else ""),
         start=iso(ret.depart), end=iso(ret.arrive), place=apt, to_place=airport_place(ret.destination),
-        component="flight_ret", cost=ret.price, meta={"number": ret.number, "seats_left": ret.seats_left}))
+        component="flight_ret", cost=ret.price, meta={"number": ret.number, "seats_left": ret.seats_left, "fare_family": ret.fare_family}))
     components.insert(1, _component("flight_ret", ret, f"Flight {ret.origin} → {ret.destination}",
                                     f"{ret.number} · {ret.depart:%d %b %H:%M}", ret.airline))
     components.insert(4, _component("transfer_out", t_out, "Airport drop", f"{t_out.pickup_at:%d %b %H:%M} · {t_out.vehicle}", t_out.provider))

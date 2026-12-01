@@ -13,6 +13,7 @@ from app.ai.providers import AIProvider, GeminiProvider, HeuristicProvider
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.db import Database
+from app.live.sources import LiveSources
 from app.domain.routes import EstimatorRoutes, GoogleRoutes, RoutesProvider
 from app.suppliers.simulator.adapter import SimulatorSupplier
 
@@ -82,6 +83,7 @@ class Runtime:
         self.chat_limiter = RateLimiter(settings.chat_rate_per_minute)
         self.ai: AIProvider = (GeminiProvider(settings.gemini_api_key, settings.gemini_model, settings.gemini_timeout_seconds)
                                if settings.gemini_api_key else HeuristicProvider())
+        self.live = LiveSources(enabled=settings.live_data_enabled)
         self.routes: RoutesProvider = (GoogleRoutes(settings.google_maps_api_key) if settings.google_maps_api_key
                                        else EstimatorRoutes())
 
