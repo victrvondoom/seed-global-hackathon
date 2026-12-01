@@ -15,9 +15,10 @@ from app.core.ids import new_id
 from app.core.security import create_access_token, hash_password, verify_password
 from app.domain import forge
 from app.domain.money import Money
-from app.models import Trip, User
+from app.models import Disruption, Trip, User
 from app.services import copilot, ledger, trips, views
 from app.services import insights as insights_service
+from app.notices import service as notice_service
 from app.services.runtime import Ctx
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
 from app.api.deps import current_user, get_ctx, owned_trip
@@ -258,6 +259,24 @@ def get_ledger(trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) ->
     return {**ledger.verify(ctx, trip.id), "events": [
         {"seq": e.seq, "type": e.type, "actor": e.actor, "summary": e.summary, "ts": e.ts, "payload": e.payload,
          "hash": e.hash, "prev_hash": e.prev_hash} for e in evs]}
+
+
+def _disruption(ctx: Ctx, trip: Trip, did: str) -> Disruption:
+    d = ctx.db.get(Disruption, did)
+    if not d or d.trip_id != trip.id:
+        raise NotFound("disruption.not_found", "No such disruption on this trip")
+    return d
+
+
+@router.get("/trips/{trip_id}/disruptions/{did}/notice")
+def get_notice(did: str, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
+    return notice_service.build(ctx, trip, _disruption(ctx, trip, did))
+
+
+@router.post("/trips/{trip_id}/disruptions/{did}/notice/check")
+def check_notice(body: dict, did: str, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
+    """For agents: submit a fill, get the template's verdict (and the rendered notice only if accepted)."""
+    return notice_service.render_checked(body, notice_service.facts_for(ctx, trip, _disruption(ctx, trip, did)))
 
 
 @router.get("/trips/{trip_id}/insights")

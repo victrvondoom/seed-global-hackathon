@@ -381,6 +381,29 @@ function BoardingPassCard({ o }: { o: any }) {
   );
 }
 
+/** The traveller notice an agent wrote, as the locked template rendered it. Sandboxed: no scripts, no same-origin. */
+function NoticePreview({ tripId, did }: { tripId: string; did: string }) {
+  const [open, setOpen] = useState(false); const [plain, setPlain] = useState(false);
+  const n = useAsync(() => (open ? api(`/trips/${tripId}/disruptions/${did}/notice`) : Promise.resolve(null)), [open, did]);
+  return (
+    <div className="notice-prev">
+      <button className="linkish" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide" : "Preview"} the traveller notice</button>
+      {open && n.data && (
+        <>
+          <div className="np-meta">
+            <span className={`best ${n.data.author === "ai" ? "fastest" : "greenest"}`}>{n.data.author === "ai" ? "worded by AI · passed template" : "template wording"}</span>
+            {n.data.ai_rejected && <span className="np-rej">AI wording refused: {n.data.ai_rejected.map((e: any) => e.code.replace("template/", "")).join(", ")}</span>}
+            <button className="linkish" onClick={() => setPlain(!plain)}>{plain ? "HTML" : "Plain text"}</button>
+          </div>
+          {plain ? <pre className="np-text">{n.data.text}</pre>
+            : <iframe className="np-frame" title="Traveller notice email" sandbox="" srcDoc={n.data.html} />}
+        </>
+      )}
+      {open && n.error && <small className="bad">{n.error}</small>}
+    </div>
+  );
+}
+
 function NameForPass({ onSaved }: { onSaved: () => void }) {
   const [name, setName] = useState(""); const [err, setErr] = useState("");
   const ok = name.trim().split(/\s+/).length >= 2;
@@ -404,6 +427,7 @@ function MyTrip({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string,
         <div key={d.id} style={{ marginBottom: 20 }}>
           <div className="alert">⚠ {d.summary}</div>
           <ul className="impacts">{d.impacts.map((im: any, i: number) => <li key={i} className={im.severity}>{im.title}</li>)}</ul>
+          <NoticePreview tripId={trip.id} did={d.id} />
           <div className="options">{d.options.map((o: any) => <OptionCard key={o.id} trip={trip} d={d} o={o} toast={toast} act={act} />)}</div>
         </div>
       ))}
