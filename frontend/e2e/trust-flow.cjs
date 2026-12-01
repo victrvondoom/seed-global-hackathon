@@ -27,6 +27,7 @@ const S = process.argv[2] || ".", log = (...a) => console.log(...a);
   await p.waitForTimeout(1500);
   log('tab now:', await p.locator('[role=tab][aria-selected=true]').textContent(), 'statuses:', await p.locator('.ticket .status').allTextContents());
   await p.locator('.lab .btn', { hasText: 'Delay' }).click(); await p.waitForSelector('.option', { timeout: 8000 });
+  await p.waitForSelector('.option .seal.ok', { timeout: 5000 });
   log('option seals:', await p.locator('.option .seal').allTextContents());
   await shot('3-disruption');
   await p.locator('.option.rec .btn').click().catch(e => log('no rec option', e.message)); await p.waitForTimeout(1200);
