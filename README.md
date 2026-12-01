@@ -1,7 +1,9 @@
-# Waypoint — a travel copilot where the model proposes and the backend controls execution
+# Waypoint — Autonomous Travel Operations Platform
 
-> **VoyageHack 4.0 · Team Autominds**
-> Plan → Verify → Book → Adapt, in one conversation. The AI can suggest, explain and compare. It can never invent a price, a booking status, a refund, or availability, and it can never spend money without an explicit, signed approval.
+> **VoyageHack 4.0 · Team Autominds · Seed Global Hackathon**
+> Waypoint is not only an itinerary planner. It plans a trip, verifies its prices, books it through a signed approval, and then adapts the trip when flights, baggage or plans change. The AI can suggest, explain and compare. It can never invent a price, a booking status, a refund, or availability, and it can never spend money without an explicit, signed approval.
+>
+> **WAYPOINT ONE** is the planned n8n orchestration layer that will connect flight disruption intelligence (WAYPOINT-01) and baggage intelligence (BAGCHAIN) into one execution pipeline. Its current status is stated in [§2a](#2a-waypoint-one--unified-n8n-orchestration-layer) and [§12](#12-status-and-roadmap).
 
 ---
 
@@ -9,6 +11,7 @@
 
 1. [The problem](#1-the-problem)
 2. [The core idea](#2-the-core-idea)
+   - [2a. WAYPOINT ONE — unified n8n orchestration layer](#2a-waypoint-one--unified-n8n-orchestration-layer)
 3. [System architecture](#3-system-architecture)
 4. [The mathematics](#4-the-mathematics)
    - [4.1 Money and totals](#41-money-and-totals)
@@ -49,6 +52,64 @@ Planning a trip means juggling flights, hotels, transfers and activities across 
 | **Supplier adapter** | Book, ack, cancel, and reschedule with suppliers | Yes, and only through the saga |
 
 The copilot works with **no API key**. A deterministic NLU is the default, and Gemini is an optional upgrade behind the fact guard.
+
+## 2a. WAYPOINT ONE — unified n8n orchestration layer
+
+> **Status: PLANNED.** The workflow is designed, and a screenshot of the n8n canvas exists in [`docs/assets/`](docs/assets/waypoint-one-n8n-workflow.png). The workflow export JSON, webhook contracts and live provider adapters are **not in this repository** yet. Nothing below is a verified live endpoint. See [§12](#12-status-and-roadmap).
+
+WAYPOINT ONE is the central n8n orchestration layer. It is meant to connect Waypoint's travel intelligence capabilities into one coordinated execution pipeline.
+
+| Capability | Scope in the design |
+|---|---|
+| **Flight Intelligence (WAYPOINT-01)** | Flight status monitoring; delay, cancellation, diversion and gate-change detection; connecting-flight risk; missed-connection detection; downstream itinerary impact; disruption recommendations and recovery coordination |
+| **Baggage Intelligence (BAGCHAIN)** | Digital baggage identity and flight mapping; checkpoint tracking; missing-checkpoint detection; transfer and misrouting risk; delayed-baggage incidents; baggage recovery coordination; expense and claims evidence |
+| **Central orchestration (WAYPOINT ONE)** | Central trip intake; canonical traveller and trip identity; shared travel context; parallel intelligence execution; cross-domain event correlation; unified incident management; central action queue; traveller approval coordination; consolidated notifications; trip state; execution history and audit trail; partial-failure handling with simulation fallback |
+
+![WAYPOINT ONE n8n workflow canvas](docs/assets/waypoint-one-n8n-workflow.png)
+
+*Figure: the WAYPOINT ONE n8n canvas as designed. It is a design reference, not evidence of a running workflow.*
+
+**What the canvas shows** (from the screenshot): two entry points, *Run Demo* (with *Pick Demo Scenario*) and two webhook triggers, *Trip Intake Webhook* and *Trip Event Webhook*. Both feed a single node, *Validate, resolve trip & flights*, then *Assess baggage*, *Correlate and decide*, and two branches: *Dispatch bag recovery* and *Notify once, save state and respond*.
+
+**Cross-domain examples (design intent, not verified behaviour):**
+
+1. A delayed flight creates a connecting-flight risk and may break the baggage transfer, so the flight and baggage branches must share one trip identity.
+2. A passenger reaches the destination while their bag is delayed. The passenger process and the baggage-recovery process run separately but reference the same trip.
+3. A cancelled flight affects the hotel arrival and downstream commitments, so the itinerary impact is recomputed from the same trip record.
+4. Several incidents on one trip are correlated into one consolidated traveller update, instead of one notification per event.
+
+### Responsibility split
+
+| Layer | Responsibility |
+|---|---|
+| **React + TypeScript** | Traveller-facing interface and visualisation |
+| **FastAPI (this repo)** | Application backend, deterministic business logic, trip state and authoritative operations |
+| **n8n (WAYPOINT ONE)** | Workflow orchestration, event processing, external data coordination, notifications |
+| **AI agents** | Analysis, classification, explanations and recommendations |
+| **Existing backend** | Authoritative pricing, HMAC approval receipts, booking execution and financial operations |
+
+n8n and AI agents never authorise a payment or execute a booking on their own. Any money movement must go through the backend's receipt and saga path in [§4.6](#46-approval-receipts-hmac) and [§5](#5-the-booking-workflow).
+
+### Single integration point (planned)
+
+WAYPOINT ONE is meant to be the one primary integration point for the application. The intended surface is:
+
+- A **primary trip-submission webhook** (*Trip Intake Webhook*).
+- A **subsequent event-update webhook** (*Trip Event Webhook*) for flight and baggage events.
+- A shared **trip identity** and execution correlation key.
+- One **unified JSON response** per trip, plus incident and action records.
+- A **simulation or live** status flag on each result.
+
+**Integration status: pending.** The webhook URLs, request fields and response schema are not defined in this repository, so no contract is documented here. They will be added once the workflow is exported and the backend route exists. No webhook path is claimed as operational.
+
+### Credentials, simulation and resilience (intended)
+
+- Reuse compatible credentials already stored in n8n, rather than configuring each workflow separately.
+- Keep secrets in n8n credential storage, never in the repository or in URLs.
+- Provide simulation adapters when provider credentials are missing. Simulated data must be labelled as simulated and never shown as live.
+- Isolate provider failures, so one failing provider does not abort the whole trip pipeline. Use retries, idempotency keys and explicit error branches.
+
+None of this is verified as zero-configuration. Only the simulator in [§ Repository layout](#8-repository-layout) exists today.
 
 ## 3. System architecture
 
@@ -375,8 +436,38 @@ The six-step acceptance flow from the pitch deck:
 
 ## 12. Status and roadmap
 
+### Feature status
+
+Labels: **IMPLEMENTED** (verified in code or an n8n export), **PARTIALLY IMPLEMENTED**, **SIMULATED** (fixtures or mock data), **PLANNED** (design only, not verified).
+
+| Feature | Status | Evidence |
+|---|---|---|
+| Auth, trips, chat, deterministic NLU | IMPLEMENTED | `backend/app/api/routes.py`, `domain/nlu.py` |
+| Trip planning and Value / Comfort / Experience plans | IMPLEMENTED | `domain/planner.py`, `domain/rules.py` |
+| Flight and hotel pricing | SIMULATED | `suppliers/simulator/` (seeded, stateful) |
+| Booking-curve pricing and Inflation Forge | IMPLEMENTED | `domain/forge.py`, `GET /trips/{id}/forge` |
+| HMAC approval receipts and execute saga | IMPLEMENTED | `domain/receipts.py`, `…/checkout/*` routes |
+| Flight disruption cascade and keep / move options | IMPLEMENTED | `domain/cascade.py`, `…/disruptions/*` routes; delays injected by the simulator |
+| Hash-chained audit ledger | IMPLEMENTED | `domain/ledger.py`, `GET /trips/{id}/ledger` |
+| SSE live events | IMPLEMENTED | `GET /trips/{id}/events` |
+| Simulator lab (delay and fare injection) | IMPLEMENTED, demo-only | `…/lab/*`, gated by `WAYPOINT_SIMULATOR_LAB_ENABLED` |
+| WAYPOINT-01 flight intelligence in n8n | PLANNED | Screenshot only; no workflow export in repo |
+| BAGCHAIN baggage intelligence | PLANNED | Screenshot shows "Assess baggage" node only; no logic in repo |
+| WAYPOINT ONE master orchestration | PARTIALLY IMPLEMENTED | The canvas topology exists as a design. Its nodes are not verified as running |
+| Shared trip identity across n8n and backend | PLANNED | Not in repo |
+| Cross-workflow event routing | PLANNED | Not in repo |
+| Unified action queue and consolidated notifications | PLANNED | Not in repo |
+| Single webhook integration | PLANNED | Webhook nodes on the canvas; URLs and schemas undefined |
+| End-to-end live execution through n8n | PLANNED | No live provider credentials or adapters verified |
+| Live external flight and baggage data | PLANNED | Not verified |
+| Frontend: `main.tsx`, landing, workspace | PARTIALLY IMPLEMENTED | `frontend/src/` has the API client, styles and components only |
+
+### Roadmap
+
 - [x] Backend: auth, copilot, planner, simulator, workflow, receipts, saga, cascade, ledger, Forge, SSE (tested)
 - [x] Frontend foundation: API client, design system, core components
+- [ ] Export the WAYPOINT ONE workflow JSON and define the webhook contracts
+- [ ] Replace the flight and baggage nodes with simulator-backed adapters, then live adapters
 - [ ] `main.tsx` with routing and fonts
 - [ ] Landing page (hero, composer, globe, recent trips)
 - [ ] Workspace (chat, Compare, Itinerary, Verify, My Trip, Forge, mobile nav)
