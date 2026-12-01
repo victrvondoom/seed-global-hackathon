@@ -5,6 +5,11 @@
 >
 > **WAYPOINT ONE** is the planned n8n orchestration layer that will connect flight disruption intelligence (WAYPOINT-01) and baggage intelligence (BAGCHAIN) into one execution pipeline. Its current status is stated in [§2a](#2a-waypoint-one--unified-n8n-orchestration-layer) and [§12](#12-status-and-roadmap).
 
+
+> **New:** IATA boarding passes with scannable Aztec codes, AI-written traveller notices behind a locked template,
+> A/B testing with real statistics, travel rooms (opt-in profiles, matching, live chat), an MCP server at `/mcp`
+> and a one-image Docker deployment. Contracts, invariants and verification: [docs/SPEC.md](docs/SPEC.md).
+
 ---
 
 ## Table of contents

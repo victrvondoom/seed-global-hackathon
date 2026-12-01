@@ -13,6 +13,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app.api.routes import router
 from app.api.social import router as social_router
+from app.mcp_server import BearerGate, build_mcp
 from app.core.config import Settings, get_settings
 from app.core.errors import DomainError
 from app.services.runtime import Runtime
@@ -25,10 +26,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     rt = Runtime(settings)
     rt.db.create_all()
 
+    mcp = build_mcp(rt)
+    mcp_app = mcp.streamable_http_app()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         rt.bus.bind_loop(asyncio.get_running_loop())
-        yield
+        async with mcp.session_manager.run():
+            yield
 
     app = FastAPI(title="Waypoint API", version="0.1.0", lifespan=lifespan,
                   description="Travel copilot: the model proposes, the backend controls execution.")
@@ -59,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(social_router)
+    app.mount("/mcp", BearerGate(mcp_app, rt))  # before the SPA catch-all, which would otherwise swallow GET /mcp
 
     static = Path(settings.static_dir) if settings.static_dir else Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if static.is_dir():

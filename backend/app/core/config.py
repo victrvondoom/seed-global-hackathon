@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     fixed_now: datetime | None = None
     chat_rate_per_minute: int = 30
     public_app_url: str = "http://localhost:5173"  # notices may only link here
+    mcp_allowed_hosts: list[str] = ["localhost:*", "127.0.0.1:*", "testserver"]  # add your domain when hosting
+    mcp_allowed_origins: list[str] = ["http://localhost:*", "http://127.0.0.1:*"]
     experiment_results_public: bool = True  # aggregate counts only; set False in production if undesired
     live_data_enabled: bool = True  # public evidence feeds (ADS-B, ECB FX, World Bank, OSRM, Open-Meteo)
 
