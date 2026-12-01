@@ -13,6 +13,9 @@ from app.ai.providers import AIProvider, GeminiProvider, HeuristicProvider
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.db import Database
+import httpx
+
+from app.core.crypto import Vault
 from app.live.sources import LiveSources
 from app.domain.routes import EstimatorRoutes, GoogleRoutes, RoutesProvider
 from app.suppliers.simulator.adapter import SimulatorSupplier
@@ -83,6 +86,8 @@ class Runtime:
         self.chat_limiter = RateLimiter(settings.chat_rate_per_minute)
         self.ai: AIProvider = (GeminiProvider(settings.gemini_api_key, settings.gemini_model, settings.gemini_timeout_seconds)
                                if settings.gemini_api_key else HeuristicProvider())
+        self.vault = Vault.from_settings(settings.encryption_key, settings.secret_key)
+        self.oauth_http = httpx.Client(timeout=10.0)
         self.live = LiveSources(enabled=settings.live_data_enabled, contact=settings.http_contact)
         self.routes: RoutesProvider = (GoogleRoutes(settings.google_maps_api_key) if settings.google_maps_api_key
                                        else EstimatorRoutes())
@@ -97,6 +102,7 @@ class Ctx:
     rt: Runtime
     db: Session
     user_id: str | None = None
+    via_token: bool = False  # authenticated with a personal access token (a plugin), not a human session
     _outbox: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
 
     @property

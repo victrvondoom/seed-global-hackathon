@@ -91,3 +91,12 @@ def test_requires_bearer_token(server):
                    headers={"Accept": "application/json, text/event-stream", "Host": "evil.example",
                             "Authorization": f"Bearer {token(server, 'Asha Menon')}"})
     assert r.status_code in (400, 421)  # DNS-rebinding protection rejects foreign Host headers
+
+
+def test_plugin_connects_with_personal_access_token(server):
+    session = token(server, "Asha Menon")
+    pat = httpx.post(f"{server}/api/tokens", json={"name": "Claude"}, headers={"Authorization": f"Bearer {session}"}).json()["token"]
+    tools = asyncio.run(call(server, pat, lambda s: s.list_tools())).tools
+    assert "plan_trip" in {t.name for t in tools}
+    with pytest.raises(Exception):
+        asyncio.run(call(server, pat[:-3] + "xyz", lambda s: s.list_tools()))

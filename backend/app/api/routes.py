@@ -26,7 +26,7 @@ from app.live import platforms, world
 from app.live.sources import DISPLAY_CURRENCIES
 from app.services.runtime import Ctx
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
-from app.api.deps import current_user, get_ctx, owned_trip
+from app.api.deps import human_user, current_user, get_ctx, owned_trip
 
 router = APIRouter(prefix="/api")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", re.I)
@@ -211,7 +211,7 @@ class ApproveIn(BaseModel):
 
 
 @router.post("/trips/{trip_id}/checkout/approve")
-def approve(body: ApproveIn, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
+def approve(body: ApproveIn, _human: User = Depends(human_user), trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
     r = trips.approve(ctx, trip, body.scope_digest, body.amount_minor, body.currency)
     ctx.commit()
     return {"receipt_id": r.id, "scope_digest": r.scope_digest, "expires_at": r.expires_at.isoformat()}
@@ -222,7 +222,7 @@ class ExecuteIn(BaseModel):
 
 
 @router.post("/trips/{trip_id}/checkout/execute")
-def execute(body: ExecuteIn, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx),
+def execute(body: ExecuteIn, _human: User = Depends(human_user), trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx),
             idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=100)) -> dict:
     res = trips.execute(ctx, trip, body.receipt_id, idempotency_key)
     experiments.track(ctx.db, ctx.user_id, "booked", ctx.clock.now())
@@ -244,7 +244,7 @@ class OptionApproveIn(BaseModel):
 
 
 @router.post("/trips/{trip_id}/disruptions/{did}/options/{oid}/approve")
-def approve_option(did: str, oid: str, body: OptionApproveIn, trip: Trip = Depends(owned_trip),
+def approve_option(did: str, oid: str, body: OptionApproveIn, _human: User = Depends(human_user), trip: Trip = Depends(owned_trip),
                    ctx: Ctx = Depends(get_ctx)) -> dict:
     r = trips.approve_option(ctx, trip, did, oid, body.scope_digest, body.amount_minor)
     ctx.commit()
@@ -256,7 +256,7 @@ class ResolveIn(BaseModel):
 
 
 @router.post("/trips/{trip_id}/disruptions/{did}/options/{oid}/apply")
-def apply_option(did: str, oid: str, body: ResolveIn, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
+def apply_option(did: str, oid: str, body: ResolveIn, _human: User = Depends(human_user), trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
     trips.resolve(ctx, trip, did, oid, body.receipt_id)
     ctx.commit()
     return views.trip_view(ctx, trip)

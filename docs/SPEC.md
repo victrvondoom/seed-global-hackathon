@@ -227,3 +227,52 @@ docker run -p 8000:8000 -v waypoint-data:/data \
 **Verified:**
 - `tests/test_international.py` covers DST offsets; London → Kochi, New York → Jaipur and Sydney → Bangkok plans; cross-border rules; entry links; and FX parsing with the AED peg.
 - In a browser with an en-GB locale: GBP defaults, "≈£" plans, GMT-labelled flights, the UK-passport entry panel, an Approve button in ₹, Arabic RTL and Hindi.
+
+## 8. External sign-in, encrypted credentials, plugin tokens
+
+**Providers:**
+- Google, GitHub and Microsoft, using OAuth 2.0 authorization code + PKCE (S256).
+- A provider is enabled when its `WAYPOINT_OAUTH_<PROVIDER>_CLIENT_ID` and `_CLIENT_SECRET` are set.
+- Register the redirect URI `<WAYPOINT_PUBLIC_APP_URL>/auth/callback/<provider>` in each provider's console.
+- `GET /api/auth/providers` lists only the configured providers.
+
+**Flow:**
+1. `POST /api/auth/oauth/{p}/start {link}` returns the authorize URL. The server stores SHA-256(state) and the AES-GCM-sealed PKCE verifier.
+2. The provider redirects to `/auth/callback/{p}`.
+3. `POST /api/auth/oauth/{p}/callback {code, state}` consumes the state (single use, 10 min), exchanges the code with the verifier, and returns a Waypoint session.
+
+**Account rules:**
+- A provider account signs in only the user it is linked to.
+- **A matching email never merges accounts.** That's an account-takeover vector, so linking requires a signed-in session (`link: true`).
+- The same provider account can't be linked to two users (409 `oauth.already_linked`).
+
+**At rest:**
+- Provider access and refresh tokens are sealed with AES-256-GCM, bound to `provider:subject`, and never returned by any endpoint.
+- Key: `WAYPOINT_ENCRYPTION_KEY` (32 bytes, base64url). Generate one with `python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`.
+- Production refuses to start without it. Development derives a key from the secret with HKDF.
+
+**Plugin tokens:**
+- `POST /api/tokens` returns `wpt_…` once. Only SHA-256 is stored; tokens can be listed (prefix only), revoked and given an expiry (≤ 365 days).
+- They authenticate the REST API and MCP. They are **refused** (403 `auth.human_required`) for checkout approve and execute, disruption approve and apply, creating tokens, and disconnecting accounts.
+
+**Verified:**
+- `tests/test_accounts.py` uses a fake GitHub that enforces PKCE. It covers sign-in, encrypted storage (no plaintext in the DB), same-account re-login, state replay, forged and expired state, no email merge, explicit linking, cross-user linking refused, plugin tokens unable to approve or mint tokens, revocation, and vault tampering and wrong-context failures.
+- `tests/test_mcp.py` checks that an MCP client works with a plugin token.
+
+**Not verifiable here:** a round trip with the real provider endpoints needs your registered OAuth apps.
+
+## 9. World coverage
+
+`/world` lists all 195 countries (193 UN members and 2 observers) from vendored GitHub open data. Provenance, licences and editorial choices are in `backend/app/data/LICENSES.md`; rebuild with `scripts/build_countries.py`.
+
+Each country page shows:
+- the Wikipedia summary;
+- weather at the gateway airport (Open-Meteo);
+- GDACS Orange/Red disaster alerts from the last 30 days;
+- the last 7 days of Wikipedia Current events news, split into critical, positive and general by Wikipedia's own section headings;
+- ECB exchange rates where the currency is covered;
+- official entry links for the chosen passport;
+- prefilled flight-search links from your airport;
+- "Plan a trip" where the simulator has inventory.
+
+**Rate limits:** sources are spaced per host and honour `Retry-After`; partial results are labelled. Set `WAYPOINT_HTTP_CONTACT` so public APIs can reach the operator. Wikimedia asks for this, and it throttles anonymous clients on shared IPs.

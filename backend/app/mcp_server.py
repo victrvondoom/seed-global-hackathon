@@ -17,6 +17,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from sqlalchemy import select
 
+from app.auth import tokens
 from app.core.errors import DomainError, Unauthorized
 from app.core.security import decode_access_token
 from app.experiments import core as experiments
@@ -47,13 +48,18 @@ def build_mcp(rt: Runtime) -> FastMCP:
         auth = req.headers.get("authorization", "") if req is not None else ""
         if not auth.lower().startswith("bearer "):
             raise Unauthorized("auth.required", "Send Authorization: Bearer <Waypoint token>")
-        uid = decode_access_token(auth[7:].strip(), s)
         db = rt.db.SessionLocal()
+        ctx = Ctx(rt=rt, db=db)
+        try:
+            uid = _uid(ctx, auth[7:].strip())
+        except Exception:
+            db.close()
+            raise
         user = db.get(User, uid)
         if not user:
             db.close()
             raise Unauthorized("auth.unknown_user", "Unknown user")
-        ctx = Ctx(rt=rt, db=db, user_id=user.id)
+        ctx.user_id, ctx.via_token = user.id, auth[7:].strip().startswith("wpt_")
         return ctx, user
 
     def owned(ctx: Ctx, user: User, trip_id: str) -> Trip:
@@ -143,6 +149,11 @@ def build_mcp(rt: Runtime) -> FastMCP:
     return mcp
 
 
+def _uid(ctx: Ctx, raw: str) -> str:
+    """Waypoint session tokens and personal access tokens (wpt_…) both work for MCP clients."""
+    return tokens.resolve(ctx, raw) if raw.startswith("wpt_") else decode_access_token(raw, ctx.settings)
+
+
 class BearerGate:
     """ASGI gate in front of the MCP transport: every request needs a valid Waypoint token, including
     discovery (initialize, tools/list). Answers 401 + WWW-Authenticate like any protected HTTP resource."""
@@ -157,9 +168,8 @@ class BearerGate:
             ok = False
             if auth.lower().startswith("bearer "):
                 try:
-                    uid = decode_access_token(auth[7:].strip(), self.rt.settings)
                     with self.rt.db.SessionLocal() as db:
-                        ok = db.get(User, uid) is not None
+                        ok = db.get(User, _uid(Ctx(rt=self.rt, db=db), auth[7:].strip())) is not None
                 except Exception:
                     ok = False
             if not ok:

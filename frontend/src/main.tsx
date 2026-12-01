@@ -19,6 +19,7 @@ import { verifyChain, verifyScope } from "./trust";
 import { LiveGlobe } from "./globe";
 import { RoomView, RoomsHome } from "./rooms";
 import { Country, World } from "./world";
+import { Account, OAuthCallback } from "./account";
 import { LivePanel, PlatformLinks, rideCopy } from "./live";
 import type { RideLeg } from "./live";
 import type { LedgerEvent, Verdict } from "./trust";
@@ -92,7 +93,7 @@ function Landing() {
   return (
     <div className="landing">
       <div className="tricolor"><i /><i /><i /></div>
-      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><nav className="toplinks"><Link to="/world">World</Link><Link to="/rooms">{t("rooms")}</Link><Link to="/lab">{t("experiments")}</Link><PrefsBar /></nav></header>
+      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><nav className="toplinks"><Link to="/world">World</Link><Link to="/rooms">{t("rooms")}</Link><Link to="/account">Account</Link><Link to="/lab">{t("experiments")}</Link><PrefsBar /></nav></header>
       <main className="landing-hero">
         <div>
           <h1 className="wordmark">WAYPOINT<span>.</span></h1>
@@ -647,5 +648,5 @@ function Workspace() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <PrefsProvider>{() => <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /><Route path="/world" element={<World />} /><Route path="/world/:code" element={<Country />} /></Routes></ToastHost></BrowserRouter>}</PrefsProvider>,
+  <PrefsProvider>{() => <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /><Route path="/world" element={<World />} /><Route path="/world/:code" element={<Country />} /><Route path="/account" element={<Account />} /><Route path="/auth/callback/:provider" element={<OAuthCallback />} /></Routes></ToastHost></BrowserRouter>}</PrefsProvider>,
 );
