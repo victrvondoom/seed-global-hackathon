@@ -21,10 +21,14 @@ def test_matching_is_opt_in_and_reveals_no_identifiers(client):
     me, ana, ben, cy, dee = (auth(client, n) for n in ("Me Self", "Ana Rao", "Ben Das", "Cy Paul", "Dee Roy"))
     my_trip = trip_to(client, me, "4 days in Kochi from Chennai")
     profile(client, me, "Me", ["food", "heritage"])
-    trip_to(client, ana, "4 days in Kochi from Chennai", start="2026-12-12"); profile(client, ana, "Ana", ["food", "heritage"])
-    trip_to(client, ben, "4 days in Kochi from Chennai", start="2026-12-13"); profile(client, ben, "Ben", ["nightlife"], style="luxury")
-    trip_to(client, cy, "4 days in Kochi from Chennai"); profile(client, cy, "Cy", ["food"], discoverable=False)
-    trip_to(client, dee, "4 days in Kochi from Chennai", start="2027-01-20"); profile(client, dee, "Dee", ["food"])
+    trip_to(client, ana, "4 days in Kochi from Chennai", start="2026-12-12")
+    profile(client, ana, "Ana", ["food", "heritage"])
+    trip_to(client, ben, "4 days in Kochi from Chennai", start="2026-12-13")
+    profile(client, ben, "Ben", ["nightlife"], style="luxury")
+    trip_to(client, cy, "4 days in Kochi from Chennai")
+    profile(client, cy, "Cy", ["food"], discoverable=False)
+    trip_to(client, dee, "4 days in Kochi from Chennai", start="2027-01-20")
+    profile(client, dee, "Dee", ["food"])
     r = client.get(f"/api/trips/{my_trip}/matches", headers=me).json()
     names = [m["profile"]["display_name"] for m in r["matches"]]
     assert names == ["Ana", "Ben"]  # Cy hid their profile, Dee's dates don't overlap; Ana shares more
@@ -41,7 +45,8 @@ def test_room_invite_chat_and_access(client):
     me, ana, eve = auth(client, "Me Self"), auth(client, "Ana Rao"), auth(client, "Eve Out")
     my_trip = trip_to(client, me, "4 days in Kochi from Chennai")
     profile(client, me, "Me", ["food"])
-    trip_to(client, ana, "4 days in Kochi from Chennai"); profile(client, ana, "Ana", ["food"])
+    trip_to(client, ana, "4 days in Kochi from Chennai")
+    profile(client, ana, "Ana", ["food"])
     handle = client.get(f"/api/trips/{my_trip}/matches", headers=me).json()["matches"][0]["handle"]
     room = client.post("/api/rooms", headers=me, json={"title": "Kochi food crawl", "trip_id": my_trip}).json()
     assert room["destination"] == "COK" and room["invite_code"]

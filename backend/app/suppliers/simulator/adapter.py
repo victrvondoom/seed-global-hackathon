@@ -37,9 +37,9 @@ from app.suppliers.simulator import codec
 from app.suppliers.simulator.catalog import (
     AIRLINES,
     AIRPORTS,
+    CONNECTING_HUBS,
     DESTINATIONS,
     METROS,
-    CONNECTING_HUBS,
     Destination,
     is_direct,
 )

@@ -4,7 +4,7 @@ import base64
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 
@@ -42,7 +42,7 @@ def verify_password(password: str, stored: str | None) -> bool:
 
 
 def create_access_token(user_id: str, settings: Settings) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {"sub": user_id, "iat": now, "exp": now + timedelta(minutes=settings.token_ttl_minutes), "typ": "access"}
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
 

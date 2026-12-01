@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.domain import bcbp
 from app.domain.intent import missing_slots
-from app.models import ApprovalReceipt, ChatMessage, Disruption, Order, Trip, TripRevision, User, Voucher
+from app.models import ApprovalReceipt, ChatMessage, Disruption, Trip, TripRevision, User, Voucher
 from app.services import ledger, trips
 from app.services.runtime import Ctx
 

@@ -7,7 +7,6 @@ from datetime import date, time, timedelta
 
 from app.domain.intent import IntentPatch, Travellers
 from app.domain.money import Money
-
 from app.suppliers.simulator.catalog import DESTINATIONS  # noqa: E402
 
 ALIASES: dict[str, str] = {
@@ -223,7 +222,7 @@ def parse_places(t: str) -> tuple[str | None, str | None, list[str]]:
             taken.append((m.start(), m.end(), ALIASES[alias]))
     taken.sort()
     origin = dest = None
-    for i, (s, e, code) in enumerate(taken):
+    for i, (s, _e, code) in enumerate(taken):
         before = t[max(0, s - 22):s]
         if re.search(r"\b(from|leaving|starting|departing|out of|based in|live in|living in)\s*$", before):
             origin = origin or code

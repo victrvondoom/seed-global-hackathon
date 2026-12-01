@@ -20,7 +20,9 @@ import { LiveGlobe } from "./globe";
 import { RoomView, RoomsHome } from "./rooms";
 import { Country, World } from "./world";
 import { Account, OAuthCallback } from "./account";
+import { Figures } from "./figures";
 import { LivePanel, PlatformLinks, rideCopy } from "./live";
+import { ABScenarioCard, BookingCurve, ForgeChart, PeekingChart, PowerCurve } from "./charts";
 import type { RideLeg } from "./live";
 import type { LedgerEvent, Verdict } from "./trust";
 
@@ -126,13 +128,20 @@ function Landing() {
 const pct = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${(x * 100).toFixed(d)}%`);
 function Lab() {
   const r = useAsync(async () => { await ensureSession(); return api(`/experiments/landing_ideas/results`); }, []);
+  const sc = useAsync(() => api("/experiments/scenarios"), []);
   return (
     <div className="page-plain">
       <header className="topbar"><Link to="/" className="brand">W<i>.</i></Link><span className="route"><span className="codes">EXPERIMENTS</span></span></header>
       <main className="lab-page">
         {r.error && <div className="empty">{r.error}</div>}
+        <h1 className="section-title">How to read an A/B test</h1>
+        <p className="panel-sub">Seeded simulations run through the exact statistics behind the live results below — so you can see what each verdict means before trusting one.</p>
+        {sc.data && <>
+          <div className="chartgrid">{sc.data.scenarios.map((x: any) => <ABScenarioCard key={x.key} s={x} />)}</div>
+          <div className="chartgrid"><PeekingChart pk={sc.data.peeking} /><PowerCurve power={sc.data.power} baseline={sc.data.baseline} /></div>
+        </>}
         {r.data && <>
-          <h1 className="section-title">{r.data.key}</h1>
+          <h1 className="section-title">Live experiment: {r.data.key}</h1>
           <p className="panel-sub">{r.data.question} Users enter only when the variant is actually shown; conversions are recorded by the server.
             A verdict needs {r.data.metrics[0].needed_per_arm ?? "enough"} users per arm to detect a {pct(r.data.mde_abs, 0)} lift.</p>
           <div className={`seal ${r.data.srm.ok ? "ok" : "bad"}`}><b>{r.data.srm.ok ? "✓" : "×"}</b>{r.data.srm.meaning}{r.data.srm.p_value != null && <small>SRM p = {r.data.srm.p_value.toFixed(4)}</small>}</div>
@@ -523,26 +532,13 @@ function Forge({ trip }: { trip: Trip }) {
   const f = useAsync(() => api(`/trips/${trip.id}/forge`), [trip.id, trip.updated_at]);
   if (f.error) return <div className="empty"><span className="serif">Not enough to forecast.</span>{f.error}</div>;
   if (!f.data) return <div className="loading">Forecasting…</div>;
-  const s = f.data.series as any[];
-  const max = Math.max(...s.map((x) => x.p90 ?? x.p50)), W = 520, H = 200;
-  const x = (i: number) => 30 + (i * (W - 60)) / Math.max(1, s.length - 1), y = (v: number) => H - 20 - (v / max) * (H - 40);
-  const line = (k: string) => s.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p[k] ?? p.p50)}`).join(" ");
   return (
-    <div className="forge">
-      <div className="chart">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Trip cost forecast">
-          <path d={`${line("p90")} ${s.map((_, i) => `L${x(s.length - 1 - i)} ${y(s[s.length - 1 - i].p10 ?? s[s.length - 1 - i].p50)}`).join(" ")} Z`} fill="rgba(243,107,33,.12)" />
-          <path d={line("p50")} fill="none" stroke="#f36b21" strokeWidth="2.5" />
-          {s.map((p, i) => <text key={i} x={x(i)} y={H - 4} fontSize="11" textAnchor="middle" fill="#8088a8">{p.year}</text>)}
-        </svg>
-        <p className="disclaimer">Same trip, priced forward at {f.data.growth_pct}%/yr with a 90% band. Basis: {f.data.basis}.</p>
-      </div>
-      <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
-        <div className={`signal${f.data.signal.code === "wait" ? " wait" : ""}`}>SIGNAL<b>{f.data.signal.headline}</b>{f.data.signal.reason}</div>
-        <div className="driver"><span>Price buffer (90%)</span>{fmt(f.data.signal.buffer)}</div>
-        <div className="driver"><span>Days to departure</span>{f.data.days_to_departure}</div>
-      </div>
-    </div>
+    <>
+      <ForgeChart series={f.data.series} growthPct={f.data.growth_pct} signal={f.data.signal} basis={f.data.basis} />
+      <BookingCurve curve={f.data.booking_curve} daysOut={f.data.days_to_departure} />
+      <div className="grid2">{f.data.drivers.map((d: any) => <div key={d.key} className="driver"><span>{d.label}</span>{d.value}</div>)}</div>
+      <p className="disclaimer">{f.data.disclaimer}</p>
+    </>
   );
 }
 
@@ -648,5 +644,5 @@ function Workspace() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <PrefsProvider>{() => <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /><Route path="/world" element={<World />} /><Route path="/world/:code" element={<Country />} /><Route path="/account" element={<Account />} /><Route path="/auth/callback/:provider" element={<OAuthCallback />} /></Routes></ToastHost></BrowserRouter>}</PrefsProvider>,
+  <PrefsProvider>{() => <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /><Route path="/world" element={<World />} /><Route path="/world/:code" element={<Country />} /><Route path="/account" element={<Account />} /><Route path="/auth/callback/:provider" element={<OAuthCallback />} /><Route path="/figures/:tripId" element={<Figures />} /></Routes></ToastHost></BrowserRouter>}</PrefsProvider>,
 );

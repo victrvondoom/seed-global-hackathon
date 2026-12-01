@@ -8,25 +8,26 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select as sa_select  # routes.py defines its own select() endpoint
 from pydantic import BaseModel, Field
+from sqlalchemy import select as sa_select  # routes.py defines its own select() endpoint
 
+from app.api.deps import current_user, get_ctx, human_user, owned_trip
 from app.core.errors import DomainError, InvalidInput, NotFound, Unauthorized
 from app.core.ids import new_id
 from app.core.security import create_access_token, hash_password, verify_password
 from app.domain import forge
 from app.domain.money import Money
-from app.models import ChatMessage, Disruption, Trip, User
-from app.services import copilot, ledger, trips, views
-from app.services import insights as insights_service
-from app.notices import service as notice_service
 from app.experiments import core as experiments
+from app.experiments import scenarios
 from app.intl import entry
 from app.live import platforms, world
 from app.live.sources import DISPLAY_CURRENCIES
+from app.models import ChatMessage, Disruption, Trip, User
+from app.notices import service as notice_service
+from app.services import copilot, ledger, trips, views
+from app.services import insights as insights_service
 from app.services.runtime import Ctx
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
-from app.api.deps import human_user, current_user, get_ctx, owned_trip
 
 router = APIRouter(prefix="/api")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", re.I)
@@ -469,6 +470,12 @@ def _experiment(key: str) -> str:
 def my_experiments(user: User = Depends(current_user)) -> dict:
     """Variants this user would see. Does not log exposure: only rendering the variant does that."""
     return {k: experiments.assign(k, user.id) for k in experiments.REGISTRY}
+
+
+@router.get("/experiments/scenarios")
+def experiment_scenarios() -> dict:
+    """Seeded teaching simulations computed with the same statistics as live results (public, no user data)."""
+    return scenarios.all_scenarios()
 
 
 @router.post("/experiments/{key}/exposure")

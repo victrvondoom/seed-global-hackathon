@@ -3,7 +3,7 @@ tests can freeze or advance it. Security time (JWT) always uses the real clock."
 from __future__ import annotations
 
 import threading
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -12,12 +12,12 @@ IST = ZoneInfo("Asia/Kolkata")
 class Clock:
     def __init__(self, fixed: datetime | None = None) -> None:
         self._lock = threading.Lock()
-        self._fixed = fixed.astimezone(timezone.utc) if fixed else None
+        self._fixed = fixed.astimezone(UTC) if fixed else None
         self._offset = timedelta()
 
     def now(self) -> datetime:
         with self._lock:
-            base = self._fixed or datetime.now(timezone.utc)
+            base = self._fixed or datetime.now(UTC)
             return base + self._offset
 
     def today(self) -> date:

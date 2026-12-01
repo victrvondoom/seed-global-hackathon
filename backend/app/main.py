@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import secrets
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -12,12 +12,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm.exc import StaleDataError
 
+from app.api.accounts import router as accounts_router
 from app.api.routes import router
 from app.api.social import router as social_router
-from app.api.accounts import router as accounts_router
-from app.mcp_server import BearerGate, build_mcp
 from app.core.config import Settings, get_settings
 from app.core.errors import DomainError
+from app.mcp_server import BearerGate, build_mcp
 from app.services.runtime import Runtime
 
 logging.basicConfig(level=logging.INFO)

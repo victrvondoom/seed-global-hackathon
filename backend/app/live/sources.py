@@ -9,7 +9,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -69,7 +69,7 @@ class LiveSources:
                     self._cooldown[url.split("/")[2]] = time.monotonic() + (int(retry) if retry.isdigit() else 120)
             r.raise_for_status()
             env = {"status": "live", "source": source, "url": url,
-                   "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "data": parse(r.text if text else r.json())}
+                   "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"), "data": parse(r.text if text else r.json())}
         except Exception as e:  # network, HTTP or schema error: report, never invent
             if hit:  # stale beats nothing, but say so
                 return {**hit[1], "status": "stale", "error": type(e).__name__}

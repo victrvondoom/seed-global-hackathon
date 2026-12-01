@@ -4,7 +4,7 @@ import json
 import socket
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -22,7 +22,7 @@ FORBIDDEN = ("approve", "execute", "pay", "book", "sign", "apply")
 def server(tmp_path_factory):
     db = tmp_path_factory.mktemp("mcp") / "t.db"
     app = create_app(Settings(database_url=f"sqlite:///{db}", supplier_ack_delay_seconds=0, auto_reconcile=False,
-                              fixed_now=datetime(2026, 11, 26, 6, 0, tzinfo=timezone.utc), gemini_api_key=None,
+                              fixed_now=datetime(2026, 11, 26, 6, 0, tzinfo=UTC), gemini_api_key=None,
                               google_maps_api_key=None, live_data_enabled=False))
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -38,6 +38,16 @@ def server(tmp_path_factory):
     yield base
     srv.should_exit = True
     th.join(5)
+
+
+def assert_401(fn):
+    """The MCP client surfaces HTTP errors inside an ExceptionGroup; require it to be exactly a 401."""
+    with pytest.raises(ExceptionGroup) as ei:
+        fn()
+    flat = list(ei.value.exceptions)
+    while any(isinstance(e, ExceptionGroup) for e in flat):
+        flat = [x for e in flat for x in (e.exceptions if isinstance(e, ExceptionGroup) else [e])]
+    assert any(isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 401 for e in flat), flat
 
 
 def token(base, name):
@@ -82,8 +92,7 @@ def test_plan_via_mcp_and_ownership(server):
 
 
 def test_requires_bearer_token(server):
-    with pytest.raises(Exception):
-        asyncio.run(call(server, "not-a-token", lambda s: s.list_tools()))
+    assert_401(lambda: asyncio.run(call(server, "not-a-token", lambda s: s.list_tools())))
     anon = httpx.post(f"{server}/mcp/", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
                       headers={"Accept": "application/json, text/event-stream"})
     assert anon.status_code == 401 and anon.headers["www-authenticate"].startswith("Bearer")
@@ -98,5 +107,4 @@ def test_plugin_connects_with_personal_access_token(server):
     pat = httpx.post(f"{server}/api/tokens", json={"name": "Claude"}, headers={"Authorization": f"Bearer {session}"}).json()["token"]
     tools = asyncio.run(call(server, pat, lambda s: s.list_tools())).tools
     assert "plan_trip" in {t.name for t in tools}
-    with pytest.raises(Exception):
-        asyncio.run(call(server, pat[:-3] + "xyz", lambda s: s.list_tools()))
+    assert_401(lambda: asyncio.run(call(server, pat[:-3] + "xyz", lambda s: s.list_tools())))

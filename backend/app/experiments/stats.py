@@ -58,3 +58,14 @@ def n_per_arm(baseline: float, mde_abs: float) -> int | None:
     pbar = (p1 + p2) / 2
     num = (Z95 * math.sqrt(2 * pbar * (1 - pbar)) + Z80_POWER * math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2
     return math.ceil(num / mde_abs ** 2)
+
+
+def compare(k0: int, n0: int, k1: int, n1: int, need: int | None) -> dict:
+    """Treatment vs control, with the verdict withheld until both arms reach the planned sample."""
+    p = two_proportion_p(k0, n0, k1, n1)
+    lift = (k1 / n1 - k0 / n0) if n1 and n0 else None
+    enough = bool(need and n1 >= need and n0 >= need)
+    verdict = ("not enough data yet" if not enough else
+               "significant win" if p is not None and p < 0.05 and lift and lift > 0 else
+               "significant loss" if p is not None and p < 0.05 else "no detectable difference")
+    return {"lift_abs": lift, "p_value": p, "enough_data": enough, "verdict": verdict}

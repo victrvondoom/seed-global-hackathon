@@ -27,6 +27,17 @@ def km(a, b):
     return 2 * 6371 * math.asin(math.sqrt(h))
 
 
+def cap_match(municipality: str, caps: list[str]) -> bool:
+    return bool(municipality) and any(municipality in cap or cap in municipality for cap in caps)
+
+
+def rank(r: dict, c: dict, caps: list[str]) -> tuple:
+    """Prefer: reviewed hub, large airport, in the capital, 'International', nearest the country's centre."""
+    return (r["iata_code"] != HUBS.get(c["cca2"]), r["type"] != "large_airport",
+            not cap_match((r["municipality"] or "").lower(), caps), "international" not in r["name"].lower(),
+            km((float(r["latitude_deg"]), float(r["longitude_deg"])), c["latlng"]))
+
+
 def main(cpath, apath, out, crev, arev):
     countries = json.load(open(cpath, encoding="utf-8"))
     chosen = [c for c in countries if c.get("unMember") or c["cca3"] in OBSERVERS]
@@ -51,11 +62,8 @@ def main(cpath, apath, out, crev, arev):
     rows = []
     for c in sorted(chosen, key=lambda c: c["name"]["common"]):
         caps = [x.lower() for x in c.get("capital") or []]
-        cap_match = lambda m: bool(m) and any(m in cap or cap in m for cap in caps)
         cand = by_country.get(c["cca2"], [])
-        rank = lambda r: (r["iata_code"] != HUBS.get(c["cca2"]), r["type"] != "large_airport", not cap_match((r["municipality"] or "").lower()),
-                          "international" not in r["name"].lower(), km((float(r["latitude_deg"]), float(r["longitude_deg"])), c["latlng"]))
-        ap = view(min(cand, key=rank)) if cand else view(next((r for r in largest if r["iata_code"] == NEAREST.get(c["cca2"])), None)
+        ap = view(min(cand, key=lambda r, c=c, caps=caps: rank(r, c, caps))) if cand else view(next((r for r in largest if r["iata_code"] == NEAREST.get(c["cca2"])), None)
                     or min(largest, key=lambda r: km((float(r["latitude_deg"]), float(r["longitude_deg"])), c["latlng"])), c["name"]["common"])
         rows.append({
             "cca2": c["cca2"], "cca3": c["cca3"], "name": c["name"]["common"], "official": c["name"]["official"],

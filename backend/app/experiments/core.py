@@ -93,13 +93,7 @@ def results(db: Any, key: str) -> dict[str, Any]:
             lo, hi = stats.wilson(k, nv)
             row = {"variant": v, "users": nv, "conversions": k, "rate": k / nv if nv else None, "ci95": [lo, hi]}
             if v != control:
-                p = stats.two_proportion_p(k0, n0, k, nv)
-                lift = (k / nv - base) if nv and n0 else None
-                enough = bool(need and nv >= need and n0 >= need)
-                row |= {"lift_abs": lift, "p_value": p, "enough_data": enough,
-                        "verdict": ("not enough data yet" if not enough else
-                                    "significant win" if p is not None and p < 0.05 and lift and lift > 0 else
-                                    "significant loss" if p is not None and p < 0.05 else "no detectable difference")}
+                row |= stats.compare(k0, n0, k, nv, need)
             rows.append(row)
         metrics.append({"metric": m, "baseline": base, "needed_per_arm": need, "variants": rows})
     srm = stats.srm_p([n.get(v, 0) for v in names], [w for _, w in exp.variants])

@@ -1,6 +1,10 @@
 """Real-scenario sweep: drives a running API like messy users and buggy clients; prints every 5xx.
 Usage: start the API on :8000 (WAYPOINT_LIVE_DATA_ENABLED=false recommended), then python scripts/scenarios.py"""
-import concurrent.futures as cf, json, httpx, sys
+import concurrent.futures as cf
+import json
+
+import httpx
+
 B = "http://127.0.0.1:8000/api"
 c = httpx.Client(timeout=30, trust_env=False)
 fails = []
@@ -22,11 +26,13 @@ for text in ["honeymoon in goa next weekend for 2 under 50k", "kerala trip from 
              "goa on 31 Feb", "goa yesterday", "goa in 2 years", "goa for 0 nights", "goa for 40 nights",
              "9 adults and 8 children to jaipur", "0 adults to goa", "goa under 100 rupees", "goa budget ₹10,00,000",
              "udaipur from sydney 4 nights 2 adults", "port blair from chennai 3 nights 2 adults on 11 dec"]:
-    t = trip(h); r = say(h, t, text)
+    t = trip(h)
+    r = say(h, t, text)
     if r.status_code not in (200, 422, 429):
         fails.append(("MSG", text[:40], r.status_code, r.text[:160], None))
 # 2. flow abuse on a real booking
-t = trip(h); say(h, t, "4 days in Kochi from Chennai, 2 adults")
+t = trip(h)
+say(h, t, "4 days in Kochi from Chennai, 2 adults")
 r = say(h, t, action={"slot": "start_date", "value": {"start_date": "2026-12-20", "nights": 3}})
 plans = r.json()["trip"]["search"]["plans"]
 req("POST", f"/trips/{t}/plans/nope/select", h)
@@ -41,7 +47,8 @@ with cf.ThreadPoolExecutor(4) as ex:  # double-submit execute
     rs = list(ex.map(lambda k: c.post(B + f"/trips/{t}/checkout/execute", headers={**h, "Idempotency-Key": k}, json={"receipt_id": a1.get("receipt_id", "x")}),
                      ["dup-key-0001", "dup-key-0001", "other-key-02", "other-key-03"]))
 for r in rs:
-    if r.status_code >= 500: fails.append(("EXEC-PAR", "", r.status_code, r.text[:160], None))
+    if r.status_code >= 500:
+        fails.append(("EXEC-PAR", "", r.status_code, r.text[:160], None))
 req("POST", f"/trips/{t}/checkout/reconcile", h)
 req("POST", f"/trips/{t}/checkout/reprice", h)
 req("POST", f"/trips/{t}/plans/release", h)
@@ -58,11 +65,13 @@ if tv.get("disruptions"):
 for p in ("/insights", "/forge", "/entry?passport=XX", "/entry?passport=gb", "/matches", "/ledger"):
     req("GET", f"/trips/{t}{p}", h)
 # 3. concurrency on a fresh trip
-t2 = trip(h); say(h, t2, "goa from delhi 3 nights 2 adults")
+t2 = trip(h)
+say(h, t2, "goa from delhi 3 nights 2 adults")
 with cf.ThreadPoolExecutor(6) as ex:
     rs = list(ex.map(lambda x: c.post(B + f"/trips/{t2}/messages", headers=h, json={"text": x}), ["from mumbai", "4 nights", "3 adults", "under 60k", "from pune", "2 nights"]))
 for r in rs:
-    if r.status_code >= 500: fails.append(("MSG-PAR", "", r.status_code, r.text[:160], None))
+    if r.status_code >= 500:
+        fails.append(("MSG-PAR", "", r.status_code, r.text[:160], None))
 # 4. empty trip endpoints & odd inputs
 t3 = trip(h)
 for p in ("/insights", "/forge", "/entry", "/matches", "/checkout/reprice", "/plans/release"):

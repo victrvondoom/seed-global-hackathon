@@ -41,3 +41,20 @@ def test_conversions_need_exposure_and_count_once(client):
     treat = next(v for v in r["metrics"][0]["variants"] if v["variant"] == "ideas_hidden")
     assert treat["verdict"] == "not enough data yet"
     assert client.get("/api/experiments/nope/results", headers=a).status_code == 404
+
+
+def test_teaching_scenarios_behave_like_the_statistics_say(client):
+    r = client.get("/api/experiments/scenarios").json()
+    s = {x["key"]: x for x in r["scenarios"]}
+    assert r["needed_per_arm"] == 1094
+    assert s["aa"]["verdict"] == "no detectable difference"
+    assert s["lift"]["verdict"] == "significant win" and s["lift"]["p_value"] < 0.05
+    assert s["underpowered"]["verdict"] == "not enough data yet"
+    assert s["srm"]["verdict"].startswith("untrustworthy") and s["srm"]["srm_p"] < 1e-6
+    pk = r["peeking"]
+    assert abs(pk["fixed_horizon_false_positive"] - 0.05) < 0.015  # checking once keeps α honest
+    assert pk["cumulative_false_positive"][-1]["rate"] > 0.15  # peeking 20 times inflates it several-fold
+    rates = [x["rate"] for x in pk["cumulative_false_positive"]]
+    assert rates == sorted(rates)
+    ns = [x["users_per_arm"] for x in r["power"]]
+    assert ns == sorted(ns, reverse=True)  # smaller lifts need more users

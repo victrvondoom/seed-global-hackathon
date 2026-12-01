@@ -7,17 +7,16 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
 from sqlalchemy.orm import Session
 
 from app.ai.providers import AIProvider, GeminiProvider, HeuristicProvider
 from app.core.clock import Clock
 from app.core.config import Settings
-from app.core.db import Database
-import httpx
-
 from app.core.crypto import Vault
-from app.live.sources import LiveSources
+from app.core.db import Database
 from app.domain.routes import EstimatorRoutes, GoogleRoutes, RoutesProvider
+from app.live.sources import LiveSources
 from app.suppliers.simulator.adapter import SimulatorSupplier
 
 log = logging.getLogger(__name__)

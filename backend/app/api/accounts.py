@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header
@@ -65,7 +65,7 @@ def start(provider: Literal["google", "github", "microsoft"], body: StartIn, ctx
     verifier, challenge = oauth.pkce_pair()
     sh = hashlib.sha256(state.encode()).hexdigest()
     ctx.db.add(OAuthState(state_hash=sh, provider=provider, verifier_enc=ctx.rt.vault.seal(verifier, f"pkce:{sh}"),
-                          link_user_id=link_uid, created_at=datetime.now(timezone.utc)))
+                          link_user_id=link_uid, created_at=datetime.now(UTC)))
     ctx.commit()
     return {"authorize_url": oauth.authorize_url(oauth.PROVIDERS[provider], creds[0], _redirect(ctx, provider), state, challenge)}
 
@@ -84,8 +84,8 @@ def callback(provider: Literal["google", "github", "microsoft"], body: CallbackI
         raise DomainError("oauth.bad_state", "This sign-in link is invalid or was already used; start again", status_code=400)
     ctx.db.delete(st)  # single use, even if what follows fails
     ctx.commit()
-    created = st.created_at if st.created_at.tzinfo else st.created_at.replace(tzinfo=timezone.utc)
-    if datetime.now(timezone.utc) - created > STATE_TTL:
+    created = st.created_at if st.created_at.tzinfo else st.created_at.replace(tzinfo=UTC)
+    if datetime.now(UTC) - created > STATE_TTL:
         raise DomainError("oauth.expired", "This sign-in took too long; start again", status_code=400)
     verifier = ctx.rt.vault.open(st.verifier_enc, f"pkce:{sh}")
     try:
@@ -94,7 +94,7 @@ def callback(provider: Literal["google", "github", "microsoft"], body: CallbackI
         raise DomainError("oauth.exchange_failed", f"{provider.title()} did not accept the sign-in", status_code=400) from e
 
     acct = ctx.db.scalar(select(ConnectedAccount).where(ConnectedAccount.provider == provider, ConnectedAccount.subject == ident.subject))
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if acct and st.link_user_id and acct.user_id != st.link_user_id:
         raise DomainError("oauth.already_linked", f"That {provider.title()} account is linked to another Waypoint account", status_code=409)
     if acct:
@@ -162,6 +162,6 @@ def revoke_token(tok_id: str, user: User = Depends(human_user), ctx: Ctx = Depen
     t = ctx.db.get(ApiToken, tok_id)
     if not t or t.user_id != user.id:
         raise NotFound("token.not_found", "No such token")
-    t.revoked_at = datetime.now(timezone.utc)
+    t.revoked_at = datetime.now(UTC)
     ctx.commit()
     return {"ok": True}

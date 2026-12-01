@@ -3,6 +3,7 @@ import { api, fmt, useAsync } from "./api";
 import { t } from "./i18n";
 import type { Trip } from "./api";
 import { Companions } from "./rooms";
+import { TransportBars } from "./charts";
 
 type Story = { key: string; direction: "up" | "down" | "neutral"; title: string; why: string; evidence: string; source: string; url?: string; fetched_at?: string; series?: { year: number; pct: number }[] };
 export type Platform = { name: string; url: string; prefills: string[]; check: "tested" | "documented" | "unverified" | "home"; note?: string | null };
@@ -96,6 +97,7 @@ export function LivePanel({ trip }: { trip: Trip }) {
         <button className="linkish" style={{ marginLeft: 8 }} onClick={q.reload}>Refresh</button></p>
 
       <h3 className="section-title">{t("how_to_get_there")}</h3>
+      {opts.length > 1 && <TransportBars options={opts} />}
       <div className="modes">{opts.map((o) => (
         <div key={o.mode} className={`mode${o.bookable ? " bookable" : ""}`}>
           <div className="mode-head"><span className="mi" aria-hidden>{MODE_ICON[o.mode]}</span><b>{o.label}</b>

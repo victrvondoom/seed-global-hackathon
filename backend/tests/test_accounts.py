@@ -1,7 +1,7 @@
 """External sign-in (PKCE, single-use state, no silent merges), encrypted tokens, plugin access tokens."""
 import base64
 import hashlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -46,7 +46,7 @@ class FakeGitHub:
 @pytest.fixture
 def gh(tmp_path):
     app = create_app(Settings(database_url=f"sqlite:///{tmp_path}/t.db", supplier_ack_delay_seconds=0, auto_reconcile=False,
-                              fixed_now=datetime(2026, 11, 26, 6, 0, tzinfo=timezone.utc), gemini_api_key=None,
+                              fixed_now=datetime(2026, 11, 26, 6, 0, tzinfo=UTC), gemini_api_key=None,
                               google_maps_api_key=None, live_data_enabled=False, oauth_github_client_id="cid",
                               oauth_github_client_secret="csecret"))
     fake = FakeGitHub()
@@ -83,7 +83,8 @@ def test_sign_in_with_pkce_and_encrypted_tokens(gh):
     assert app.state.rt.vault.open(raw, "github:101") == f"gho_SECRET_{code}"
     # same GitHub account signs in to the same Waypoint user
     again, _, _ = sign_in(c, fake, ANA)
-    me = lambda t: c.get("/api/auth/me", headers={"Authorization": f"Bearer {t}"}).json()["id"]
+    def me(t):
+        return c.get("/api/auth/me", headers={"Authorization": f"Bearer {t}"}).json()["id"]
     assert me(again.json()["token"]) == me(tok)
     # state is single use: replaying the callback fails
     assert c.post("/api/auth/oauth/github/callback", json={"code": code, "state": state}).json()["error"]["code"] == "oauth.bad_state"
@@ -95,7 +96,7 @@ def test_forged_and_expired_state(gh, monkeypatch):
     url = c.post("/api/auth/oauth/github/start", json={}).json()["authorize_url"]
     code, state = fake.authorize(url, ANA)
     with app.state.rt.db.engine.begin() as db:
-        db.execute(text("update oauth_states set created_at = :t"), {"t": datetime.now(timezone.utc) - timedelta(minutes=11)})
+        db.execute(text("update oauth_states set created_at = :t"), {"t": datetime.now(UTC) - timedelta(minutes=11)})
     assert c.post("/api/auth/oauth/github/callback", json={"code": code, "state": state}).json()["error"]["code"] == "oauth.expired"
 
 

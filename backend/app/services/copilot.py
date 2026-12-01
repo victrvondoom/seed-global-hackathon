@@ -12,10 +12,10 @@ from app.domain import rules
 from app.domain.intent import IntentPatch, Travellers, TripIntent, affects_search, merge, missing_slots
 from app.domain.money import Money
 from app.domain.planner import quick_estimate
+from app.live import world
 from app.models import ChatMessage, Trip
 from app.services import ledger, trips
 from app.services.runtime import Ctx
-from app.live import world
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, METROS, WORLD_ORIGINS, cross_border
 
 SLOT_PROMPT = {
@@ -192,7 +192,7 @@ def greet(ctx: Ctx, trip: Trip, name: str) -> ChatMessage:
     return _store(ctx, trip, "assistant", [
         {"type": "text", "text": f"Hi {first}. Tell me the trip in your own words — dates, budget, who's going, "
                                  "anything you'd rather avoid. I'll ask only for what's missing."},
-        {"type": "choices", "slot": "destination", "prompt": f"In season next month", "options": opts},
+        {"type": "choices", "slot": "destination", "prompt": "In season next month", "options": opts},
     ])
 
 

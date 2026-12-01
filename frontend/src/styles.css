@@ -581,3 +581,35 @@ h2.panel { font-family: var(--display); font-weight: 600; font-size: 28px; margi
 .nk { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; align-self: start; padding: 2px 6px; border-radius: 4px; background: #eef0f8; color: var(--ink-2); text-align: center; }
 .newslist li.critical .nk { background: var(--red-wash); color: var(--red); } .newslist li.positive .nk { background: var(--green-wash); color: var(--green); }
 .srclink { font-size: 12px; margin-inline-end: 10px; color: var(--ink-2); }
+
+/* ---------- data charts (charts.tsx) ---------- */
+.chartcard { background: #fff; border-radius: 16px; box-shadow: 0 1px 0 rgba(11,22,80,.04), 0 18px 40px -26px rgba(11,22,80,.45); padding: 20px 22px 16px; margin: 0 0 18px; }
+.chartcard .ck { font-family: var(--mono); font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--orange-deep); }
+.chartcard .ct { font-family: var(--display); font-weight: 700; font-size: 26px; text-transform: uppercase; letter-spacing: .01em; color: var(--ink); margin: 4px 0 6px; line-height: 1.05; }
+.chartcard .ct em { font-family: var(--serif); font-style: italic; font-weight: 400; text-transform: none; color: var(--orange); font-size: 1.08em; letter-spacing: 0; }
+.ceq { display: block; font-family: var(--serif); font-size: 18px; line-height: 1.6; color: var(--ink); background: #f7f5fb; border-radius: 10px; padding: 8px 12px; margin: 6px 0 10px; }
+.ceq sup, .ceq sub { font-size: .68em; line-height: 0; }
+.ceq span { display: inline-block; margin-inline-start: 14px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+.cplot svg { width: 100%; height: auto; display: block; overflow: visible; }
+.cax { font-family: var(--mono); font-size: 11px; fill: var(--ink-3); }
+.cax.strong { fill: var(--ink-2); letter-spacing: .12em; font-size: 10px; }
+.clab { font-family: var(--sans); font-size: 12px; font-weight: 600; }
+.ctip { background: var(--navy-900); color: #fff; border-radius: 8px; padding: 6px 9px; font: 12px/1.35 var(--sans); box-shadow: 0 8px 18px -10px rgba(0,0,0,.6); }
+.ctip small { color: rgba(255,255,255,.7); }
+.clegend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 12.5px; color: var(--ink-2); margin-top: 8px; }
+.clegend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-inline-end: 6px; vertical-align: -1px; }
+.csignal, .cverdict { margin-inline-start: auto; font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 99px; background: #eef0f8; color: var(--ink); }
+.csignal.book_now { background: var(--orange); color: var(--ink); } .csignal.wait { background: var(--navy-900); color: #fff; }
+.cverdict.good { background: var(--green-wash); color: var(--green); } .cverdict.bad { background: var(--red-wash); color: var(--red); }
+.cverdict.warn { background: var(--amber-wash); color: var(--amber); }
+.cfoot { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--ink-3); }
+.ctable { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; } .ctable th, .ctable td { text-align: start; padding: 4px 8px; border-bottom: 1px solid var(--rule); }
+.smallmult { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.smh { font-size: 12px; color: var(--ink-2); font-weight: 600; margin-bottom: 4px; }
+.barpair { margin-top: 14px; }
+.chartgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 0 18px; }
+@media (max-width: 560px) { .chartgrid { grid-template-columns: 1fr; } .chartcard .ct { font-size: 21px; } .ceq { font-size: 15px; } }
+.figures { background: var(--paper); padding: 28px; width: 1040px; display: grid; gap: 6px; }
+.figrow { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.figures [data-fig] { padding: 6px; }
+.ceq var.ovl { font-style: italic; text-decoration: overline; text-decoration-thickness: 1px; }

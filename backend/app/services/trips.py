@@ -213,7 +213,6 @@ def reprice(ctx: Ctx, trip: Trip) -> dict[str, Any]:
     checks = [rules.check_quote_validity([q.valid_until for q in new_quotes], now),
               rules.check_currency(Money(amount_minor=q.amount_minor, currency=q.currency) for q in new_quotes),
               rules.check_budget(estimate_total, intent.budget)]
-    dest = DESTINATIONS.get(intent.destination or "")
     checks += rules.check_itinerary_timing(items, international=cross_border(intent.origin, intent.destination))
     if unavailable:
         checks.insert(0, rules.RuleCheck(code="supplier.available", status="block", title="No longer available",

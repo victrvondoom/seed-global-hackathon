@@ -91,7 +91,7 @@ class _CurrentEvents(HTMLParser):
             if not li["has_child"] and li["text"].strip():
                 path = [re.split(r"\s{2,}|\n", p["text"].strip())[0] for p in self.stack]
                 self.items.append({"category": self.category, "topic": " › ".join(x for x in path if x),
-                                   "text": " ".join(li["text"].split()), "links": li["links"] + [l for p in self.stack for l in p["links"]],
+                                   "text": " ".join(li["text"].split()), "links": li["links"] + [link for p in self.stack for link in p["links"]],
                                    "sources": li.get("sources", [])})
 
     def handle_data(self, data: str) -> None:

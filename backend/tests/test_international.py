@@ -71,6 +71,7 @@ def test_fx_is_display_only_and_degrades(client):
 
 def test_fx_rates_parse_with_aed_peg():
     import httpx
+
     from app.live.sources import LiveSources
     s = LiveSources(transport=httpx.MockTransport(lambda req: httpx.Response(200, json={
         "date": "2026-11-30", "rates": {"USD": 0.0110, "GBP": 0.0090, "EUR": 0.0105}})))

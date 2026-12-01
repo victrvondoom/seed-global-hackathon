@@ -9,6 +9,7 @@
 > **New:** IATA boarding passes with scannable Aztec codes, AI-written traveller notices behind a locked template,
 > A/B testing with real statistics, travel rooms (opt-in profiles, matching, live chat), an MCP server at `/mcp`
 > and a one-image Docker deployment. Contracts, invariants and verification: [docs/SPEC.md](docs/SPEC.md).
+> Charts with their equations, drawn from real API output: [§4.2](#42-great-circle-distance-and-ground-legs), [§4.3](#43-booking-curve-pricing), [§4.9](#49-inflation-forge), [§4.10](#410-ab-testing-statistics).
 
 ---
 
@@ -28,6 +29,7 @@
    - [4.7 Hash-chained audit ledger](#47-hash-chained-audit-ledger)
    - [4.8 Disruption cascade](#48-disruption-cascade)
    - [4.9 Inflation Forge](#49-inflation-forge)
+   - [4.10 A/B testing statistics](#410-ab-testing-statistics)
 5. [The booking workflow](#5-the-booking-workflow)
 6. [Safety guarantees](#6-safety-guarantees)
 7. [How we are building it](#7-how-we-are-building-it)
@@ -171,6 +173,10 @@ $$
 
 with $v = 4.5,\ 17,\ 30\ (42\text{ if } k \ge 25),\ 12$ km/h for walk, auto, car and boat. Fare estimates are $30 + 16k$ for auto and $150 + 22k$ for car, in INR, rounded to ₹10. ETAs and fares are **estimates**, never supplier quotes.
 
+The Live tab compares every way to make the trip on the same three measures. Flight prices are bookable supplier quotes; bus, train and cab are planning estimates on real road distance from OpenStreetMap (OSRM):
+
+![Cost, time and CO₂ for Chennai → Kochi: flight vs bus vs train vs cab](docs/images/transport.png)
+
 ### 4.3 Booking-curve pricing
 
 Simulated fares follow a lead-time curve $f(\tau)$, where $\tau$ is days to departure. It is piecewise-linear through the points
@@ -184,6 +190,8 @@ f(\tau) = f_0 + (f_1 - f_0)\,\frac{\tau - \tau_0}{\tau_1 - \tau_0}, \qquad \tau 
 $$
 
 Prices are lowest about 60 days out and climb steeply in the last two weeks. Offers are generated from a **seeded RNG** (SHA-256 of the search parameters), so the same search always returns the same offers. Fare buckets can move on demand, which forces a re-quote.
+
+![Booking curve: fare index by days to departure, with the traveller's position marked](docs/images/booking-curve.png)
 
 ### 4.4 Plan scoring (Value / Comfort / Experience)
 
@@ -306,6 +314,44 @@ History is rebased from a price index (2019 = 0.795 … 2025 = 1.000, 2026 = 1.0
 $$
 \text{buffer} = B\left(e^{\,z\,(0.03 + 0.04\max(0, s_m))} - 1\right)
 $$
+
+For a real Chennai → Kochi plan, the Forge tab draws exactly these equations: rebased history, the $P_{50}$ forecast, the 90 % band and the signal.
+
+![Inflation Forge for a Chennai → Kochi trip: history, forecast median and 90% band](docs/images/forge.png)
+
+### 4.10 A/B testing statistics
+
+Assignment is $\text{bucket} = \text{SHA-256}(\text{experiment} : \text{user}) / 2^{32}$, so a user's variant never changes. Only users who were **shown** a variant count; conversions are recorded by the server. For each arm with $k$ conversions out of $n$ users, the 95 % **Wilson interval** is
+
+$$
+\frac{\hat p + \frac{z^2}{2n} \pm z\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}, \qquad z = 1.96
+$$
+
+Treatment is compared with control by a pooled **two-proportion z-test**, with $\bar p = (k_1 + k_2)/(n_1 + n_2)$:
+
+$$
+z = \frac{\hat p_2 - \hat p_1}{\sqrt{\bar p(1-\bar p)\left(\frac{1}{n_1} + \frac{1}{n_2}\right)}}, \qquad p = \operatorname{erfc}\!\left(\frac{|z|}{\sqrt 2}\right)
+$$
+
+A verdict is withheld until both arms reach the sample needed to detect the minimum lift $\delta$ at $\alpha = 0.05$ with 80 % power:
+
+$$
+n = \frac{\left(z_{\alpha/2}\sqrt{2\bar p(1-\bar p)} + z_{\beta}\sqrt{p_1(1-p_1) + p_2(1-p_2)}\right)^2}{\delta^2}
+$$
+
+For a 20 % baseline and $\delta = 5$ points this is **1,094 users per arm**. A **sample-ratio-mismatch** check, $\chi^2 = \sum (O - E)^2 / E$, flags broken assignment when $p < 0.001$, and that overrides any verdict.
+
+The charts below are **seeded simulations run through the same code** (`app/experiments/scenarios.py` → `stats.py`), shown on the Lab page (`/lab`) so a reader can see what each verdict means before trusting a live one:
+
+<table>
+<tr><td><img src="docs/images/ab-aa.png" alt="A/A check: no real difference, p = 0.45"></td><td><img src="docs/images/ab-lift.png" alt="Real +5-point lift at the planned sample: significant win, p = 0.003"></td></tr>
+<tr><td><img src="docs/images/ab-underpowered.png" alt="Same lift with 150 users per arm: verdict withheld"></td><td><img src="docs/images/ab-srm.png" alt="54/46 split on a 50/50 design: untrustworthy"></td></tr>
+<tr><td><img src="docs/images/ab-peeking.png" alt="Peeking 20 times inflates false positives from 5.3% to 25.8%"></td><td><img src="docs/images/ab-power.png" alt="Users per arm needed against the lift to detect"></td></tr>
+</table>
+
+**Why the guard exists:** across 2,000 simulated A/A tests, checking once at the planned size declared a false winner **5.3 %** of the time, which is what $\alpha$ promises. Checking after every 100 users and stopping at the first "win" did so **25.8 %** of the time.
+
+Every chart image in this README is a screenshot of the app's own chart components rendered from live API output. Regenerate them with `node frontend/e2e/figures.cjs docs/images` while the API (live data on) and `npx vite` are running.
 
 ## 5. The booking workflow
 
