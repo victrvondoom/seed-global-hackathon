@@ -45,7 +45,8 @@ class Settings(BaseSettings):
     mcp_allowed_hosts: list[str] = ["localhost:*", "127.0.0.1:*", "testserver"]  # add your domain when hosting
     mcp_allowed_origins: list[str] = ["http://localhost:*", "http://127.0.0.1:*"]
     experiment_results_public: bool = True  # aggregate counts only; set False in production if undesired
-    live_data_enabled: bool = True  # public evidence feeds (ADS-B, ECB FX, World Bank, OSRM, Open-Meteo)
+    live_data_enabled: bool = True
+    http_contact: str | None = None  # e.g. 'ops@yourdomain' — sent in the User-Agent to public APIs that ask for it  # public evidence feeds (ADS-B, ECB FX, World Bank, OSRM, Open-Meteo)
 
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:

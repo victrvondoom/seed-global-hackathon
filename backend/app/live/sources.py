@@ -23,15 +23,34 @@ Envelope = dict[str, Any]
 
 
 class LiveSources:
-    def __init__(self, *, enabled: bool = True, transport: httpx.BaseTransport | None = None, timeout: float = 6.0) -> None:
+    def __init__(self, *, enabled: bool = True, transport: httpx.BaseTransport | None = None, timeout: float = 6.0,
+                 contact: str | None = None) -> None:
         self.enabled = enabled
-        self._http = httpx.Client(timeout=timeout, transport=transport, headers={"User-Agent": "waypoint-travel-evidence/0.1"},
-                                  follow_redirects=True)
+        # Wikimedia and others ask API clients to identify themselves with a way to reach the operator.
+        ua = "WaypointTravelEvidence/0.1 (open-source travel planner" + (f"; {contact}" if contact else "") + ")"
+        self._http = httpx.Client(timeout=timeout, transport=transport, headers={"User-Agent": ua}, follow_redirects=True)
+        self._cooldown: dict[str, float] = {}
+        self._next_ok: dict[str, float] = {}
+        self._spacing = {"en.wikipedia.org": 1.5, "api.gdeltproject.org": 5.5}
         self._cache: dict[str, tuple[float, Envelope]] = {}
         self._lock = threading.Lock()
 
     # ---- plumbing -------------------------------------------------------------------------------------------
-    def _get(self, key: str, ttl: float, source: str, url: str, parse: Callable[[Any], Any]) -> Envelope:
+    def _polite(self, url: str) -> str | None:
+        """Per-host spacing and 429 cool-down: a public API that throttles us gets left alone, not hammered."""
+        host = url.split("/")[2]
+        with self._lock:
+            now = time.monotonic()
+            until = self._cooldown.get(host, 0)
+            if now < until:
+                return f"Rate-limited by {host}; retrying after {int(until - now)} s"
+            wait = self._next_ok.get(host, 0) - now
+            self._next_ok[host] = max(now, self._next_ok.get(host, 0)) + self._spacing.get(host, 0)
+        if wait > 0:
+            time.sleep(wait)
+        return None
+
+    def _get(self, key: str, ttl: float, source: str, url: str, parse: Callable[[Any], Any], text: bool = False) -> Envelope:
         if not self.enabled:
             return {"status": "unavailable", "source": source, "url": url, "error": "Live data is disabled on this server"}
         now = time.monotonic()
@@ -39,11 +58,18 @@ class LiveSources:
             hit = self._cache.get(key)
         if hit and now - hit[0] < ttl:
             return {**hit[1], "status": "cached"}
+        blocked = self._polite(url)
         try:
+            if blocked:
+                raise RuntimeError(blocked)
             r = self._http.get(url)
+            if r.status_code == 429:
+                retry = r.headers.get("retry-after", "")
+                with self._lock:
+                    self._cooldown[url.split("/")[2]] = time.monotonic() + (int(retry) if retry.isdigit() else 120)
             r.raise_for_status()
             env = {"status": "live", "source": source, "url": url,
-                   "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "data": parse(r.json())}
+                   "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "data": parse(r.text if text else r.json())}
         except Exception as e:  # network, HTTP or schema error: report, never invent
             if hit:  # stale beats nothing, but say so
                 return {**hit[1], "status": "stale", "error": type(e).__name__}

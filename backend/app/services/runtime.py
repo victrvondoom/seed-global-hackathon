@@ -83,7 +83,7 @@ class Runtime:
         self.chat_limiter = RateLimiter(settings.chat_rate_per_minute)
         self.ai: AIProvider = (GeminiProvider(settings.gemini_api_key, settings.gemini_model, settings.gemini_timeout_seconds)
                                if settings.gemini_api_key else HeuristicProvider())
-        self.live = LiveSources(enabled=settings.live_data_enabled)
+        self.live = LiveSources(enabled=settings.live_data_enabled, contact=settings.http_contact)
         self.routes: RoutesProvider = (GoogleRoutes(settings.google_maps_api_key) if settings.google_maps_api_key
                                        else EstimatorRoutes())
 

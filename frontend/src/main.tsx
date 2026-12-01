@@ -18,6 +18,7 @@ import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./componen
 import { verifyChain, verifyScope } from "./trust";
 import { LiveGlobe } from "./globe";
 import { RoomView, RoomsHome } from "./rooms";
+import { Country, World } from "./world";
 import { LivePanel, PlatformLinks, rideCopy } from "./live";
 import type { RideLeg } from "./live";
 import type { LedgerEvent, Verdict } from "./trust";
@@ -68,7 +69,7 @@ function Hills() {
 function Landing() {
   const nav = useNavigate();
   const toast = useToast();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useSlashFocus(input);
@@ -91,7 +92,7 @@ function Landing() {
   return (
     <div className="landing">
       <div className="tricolor"><i /><i /><i /></div>
-      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><nav className="toplinks"><Link to="/rooms">{t("rooms")}</Link><Link to="/lab">{t("experiments")}</Link><PrefsBar /></nav></header>
+      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><nav className="toplinks"><Link to="/world">World</Link><Link to="/rooms">{t("rooms")}</Link><Link to="/lab">{t("experiments")}</Link><PrefsBar /></nav></header>
       <main className="landing-hero">
         <div>
           <h1 className="wordmark">WAYPOINT<span>.</span></h1>
@@ -646,5 +647,5 @@ function Workspace() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <PrefsProvider>{() => <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /></Routes></ToastHost></BrowserRouter>}</PrefsProvider>,
+  <PrefsProvider>{() => <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /><Route path="/world" element={<World />} /><Route path="/world/:code" element={<Country />} /></Routes></ToastHost></BrowserRouter>}</PrefsProvider>,
 );

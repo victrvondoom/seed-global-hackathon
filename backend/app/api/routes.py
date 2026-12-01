@@ -22,6 +22,7 @@ from app.services import insights as insights_service
 from app.notices import service as notice_service
 from app.experiments import core as experiments
 from app.intl import entry
+from app.live import platforms, world
 from app.live.sources import DISPLAY_CURRENCIES
 from app.services.runtime import Ctx
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
@@ -306,6 +307,66 @@ def trip_entry(passport: str | None = None, trip: Trip = Depends(owned_trip), ct
     vias = [i["meta"].get("via") for i in (plan["itinerary"] if plan else []) if i.get("kind") == "flight"]
     transit = [AIRPORTS[v].country for v in vias if v and v in AIRPORTS]
     return entry.entry_info((passport or "").upper() or None, dest.country, transit)
+
+
+# ---- world: 195 countries with live situational data -----------------------------------------------------------
+
+def _country(code: str) -> dict:
+    c = world.country(code)
+    if not c:
+        raise NotFound("country.not_found", "No such country (use an ISO 3166 alpha-2 or alpha-3 code)")
+    return c
+
+
+@router.get("/countries")
+def list_countries(ctx: Ctx = Depends(get_ctx)) -> dict:
+    alerts = world.gdacs(ctx.rt.live)
+    counts: dict[str, int] = {}
+    for a in alerts.get("data") or []:
+        for cc in a["countries"]:
+            counts[cc] = counts.get(cc, 0) + 1
+    return {"meta": world.meta(), "alerts_status": alerts["status"],
+            "countries": [{k: c[k] for k in ("cca2", "cca3", "name", "flag", "region", "subregion", "capital", "latlng", "un_status")}
+                          | {"airport": c["airport"]["iata"], "alerts": counts.get(c["cca2"], 0)} for c in world.countries()]}
+
+
+_CATALOG_ALIASES = {"UAE": "AE"}
+
+
+def _plannable() -> set[str]:
+    byname = {c["name"]: c["cca2"] for c in world.countries()}
+    return {_CATALOG_ALIASES.get(AIRPORTS[d].country) or byname.get(AIRPORTS[d].country, "") for d in DESTINATIONS} - {""}
+
+
+@router.get("/countries/{code}")
+def get_country(code: str, origin: str | None = None, passport: str | None = None, ctx: Ctx = Depends(get_ctx)) -> dict:
+    c = _country(code)
+    live, ap = ctx.rt.live, c["airport"]
+    alerts = world.gdacs(live)
+    rates = live.rates(tuple(sorted({"USD", *c["currencies"]})))
+    per_inr = (rates.get("data") or {}).get("per_inr", {})
+    return {**c,
+            "summary": world.summary(live, c), "weather": world.weather_now(live, ap["lat"], ap["lng"]),
+            "alerts": {"status": alerts["status"], "source": alerts["source"], "items": world.alerts_for(alerts, c["cca2"])},
+            "fx": {"status": rates["status"], "source": rates["source"],
+                   "per_inr": {cur: per_inr[cur] for cur in c["currencies"] if cur in per_inr},
+                   "missing": [cur for cur in c["currencies"] if cur not in per_inr and cur != "INR"]},
+            "plannable": c["cca2"] in _plannable(),
+            "entry": entry.entry_info((passport or "").upper() or None, {"United Arab Emirates": "UAE"}.get(c["name"], c["name"]), []),
+            "flights": [] if not origin or not re.fullmatch(r"[A-Za-z]{3}", origin) else platforms.intercity(
+                o_code=origin.upper(), d_code=ap["iata"], o_city=origin.upper(), d_city=ap["city"] or c["name"],
+                day=ctx.clock.today() + timedelta(days=30), adults=1, children=0, international=True, overland=False,
+                o_ll=(0, 0), d_ll=(ap["lat"], ap["lng"]))["flight"]}
+
+
+@router.get("/countries/{code}/news")
+def country_news(code: str, ctx: Ctx = Depends(get_ctx)) -> dict:
+    return world.news_for(ctx.rt.live, _country(code), ctx.clock.today())
+
+
+@router.get("/world/alerts")
+def world_alerts(ctx: Ctx = Depends(get_ctx)) -> dict:
+    return world.gdacs(ctx.rt.live)
 
 
 @router.get("/trips/{trip_id}/insights")
