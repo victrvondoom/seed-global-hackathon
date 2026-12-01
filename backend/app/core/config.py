@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     fixed_now: datetime | None = None
     chat_rate_per_minute: int = 30
     public_app_url: str = "http://localhost:5173"  # notices may only link here
+    experiment_results_public: bool = True  # aggregate counts only; set False in production if undesired
     live_data_enabled: bool = True  # public evidence feeds (ADS-B, ECB FX, World Bank, OSRM, Open-Meteo)
 
     @model_validator(mode="after")

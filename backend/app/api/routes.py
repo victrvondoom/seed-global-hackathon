@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select as sa_select  # routes.py defines its own select() endpoint
 from pydantic import BaseModel, Field
 
 from app.core.errors import DomainError, InvalidInput, NotFound, Unauthorized
@@ -15,10 +16,11 @@ from app.core.ids import new_id
 from app.core.security import create_access_token, hash_password, verify_password
 from app.domain import forge
 from app.domain.money import Money
-from app.models import Disruption, Trip, User
+from app.models import ChatMessage, Disruption, Trip, User
 from app.services import copilot, ledger, trips, views
 from app.services import insights as insights_service
 from app.notices import service as notice_service
+from app.experiments import core as experiments
 from app.services.runtime import Ctx
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
 from app.api.deps import current_user, get_ctx, owned_trip
@@ -157,7 +159,10 @@ class MessageIn(BaseModel):
 def post_message(body: MessageIn, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
     if not ctx.rt.chat_limiter.allow(ctx.user_id or "", _time.monotonic()):
         raise DomainError("rate_limited", "Too many messages; wait a moment", status_code=429)
+    first = not ctx.db.scalar(sa_select(ChatMessage.id).where(ChatMessage.trip_id == trip.id, ChatMessage.role == "user").limit(1))
     msgs = copilot.handle(ctx, trip, body.text, body.action)
+    if first:
+        experiments.track(ctx.db, ctx.user_id, "trip_started", ctx.clock.now())
     ctx.commit()
     return {"messages": [{"id": m.id, "role": m.role, "parts": m.parts, "created_at": m.created_at.isoformat()}
                          for m in msgs], "trip": views.trip_view(ctx, trip)}
@@ -217,6 +222,7 @@ class ExecuteIn(BaseModel):
 def execute(body: ExecuteIn, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx),
             idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=100)) -> dict:
     res = trips.execute(ctx, trip, body.receipt_id, idempotency_key)
+    experiments.track(ctx.db, ctx.user_id, "booked", ctx.clock.now())
     ctx.commit()
     trips.schedule_reconcile(ctx.rt, trip.id)
     return {**res, "trip": views.trip_view(ctx, trip)}
@@ -365,3 +371,31 @@ async def events(request: Request, trip: Trip = Depends(owned_trip), ctx: Ctx = 
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---- experiments ----------------------------------------------------------------------------------------------
+
+def _experiment(key: str) -> str:
+    if key not in experiments.REGISTRY:
+        raise NotFound("experiment.not_found", "No such experiment")
+    return key
+
+
+@router.get("/experiments")
+def my_experiments(user: User = Depends(current_user)) -> dict:
+    """Variants this user would see. Does not log exposure: only rendering the variant does that."""
+    return {k: experiments.assign(k, user.id) for k in experiments.REGISTRY}
+
+
+@router.post("/experiments/{key}/exposure")
+def expose(key: str, user: User = Depends(current_user), ctx: Ctx = Depends(get_ctx)) -> dict:
+    v = experiments.expose(ctx.db, _experiment(key), user.id, ctx.clock.now())
+    ctx.commit()
+    return {"experiment": key, "variant": v}
+
+
+@router.get("/experiments/{key}/results")
+def experiment_results(key: str, _: User = Depends(current_user), ctx: Ctx = Depends(get_ctx)) -> dict:
+    if not ctx.settings.experiment_results_public:
+        raise NotFound("experiment.results_hidden", "Experiment results are not published on this server")
+    return experiments.results(ctx.db, _experiment(key))

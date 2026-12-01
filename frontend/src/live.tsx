@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, fmt, useAsync } from "./api";
 import type { Trip } from "./api";
+import { Companions } from "./rooms";
 
 type Story = { key: string; direction: "up" | "down" | "neutral"; title: string; why: string; evidence: string; source: string; url?: string; fetched_at?: string; series?: { year: number; pct: number }[] };
 export type Platform = { name: string; url: string; prefills: string[]; check: "tested" | "documented" | "unverified" | "home"; note?: string | null };
@@ -110,6 +111,8 @@ export function LivePanel({ trip }: { trip: Trip }) {
       {transport.road?.data && <p className="disclaimer"><Evidence s={{ evidence: transport.road.status, source: `${transport.road.source}: ${transport.road.data.km} km, ${transport.road.data.drive_hours} h driving`, url: transport.road.url, fetched_at: transport.road.fetched_at }} /> CO₂e factors are approximate, after UK DESNZ conversion factors.</p>}
 
       <Rides legs={q.data.rides?.legs ?? []} note={q.data.rides?.note} />
+
+      <Companions tripId={trip.id} city={route.to.city} />
 
       <h3 className="section-title">Why this price — and why it moves</h3>
       <ul className="story">{price_story.map((s: Story) => (

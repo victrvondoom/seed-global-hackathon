@@ -15,6 +15,7 @@ import type { Item, Message, Part, Plan, Trip } from "./api";
 import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./components";
 import { verifyChain, verifyScope } from "./trust";
 import { LiveGlobe } from "./globe";
+import { RoomView, RoomsHome } from "./rooms";
 import { LivePanel, PlatformLinks, rideCopy } from "./live";
 import type { RideLeg } from "./live";
 import type { LedgerEvent, Verdict } from "./trust";
@@ -71,6 +72,9 @@ function Landing() {
   useSlashFocus(input);
   const dests = useAsync(() => api<any[]>("/catalog/destinations"), []);
   const trips = useAsync(async () => { await ensureSession(); return api<any[]>("/trips"); }, []);
+  // A/B: exposure is logged by the same call that decides what renders, so "shown" and "counted" never diverge.
+  const exp = useAsync(async () => { await ensureSession(); return api<{ variant: string }>("/experiments/landing_ideas/exposure", { body: {} }); }, []);
+  const showIdeas = exp.data?.variant === "ideas_shown";
 
   const start = async (q = text) => {
     setBusy(true);
@@ -85,7 +89,7 @@ function Landing() {
   return (
     <div className="landing">
       <div className="tricolor"><i /><i /><i /></div>
-      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><span className="live">Prices verified live</span></header>
+      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><nav className="toplinks"><Link to="/rooms">Rooms</Link><Link to="/lab">Experiments</Link><span className="live">Prices verified live</span></nav></header>
       <main className="landing-hero">
         <div>
           <h1 className="wordmark">WAYPOINT<span>.</span></h1>
@@ -95,7 +99,7 @@ function Landing() {
             <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Where to? Press / to type" aria-label="Describe your trip" />
             <button className="btn" disabled={busy}>{busy ? "Starting…" : "Plan trip"}</button>
           </form>
-          <div className="ideas">{IDEAS.map((i) => <button key={i} type="button" className="idea" onClick={() => start(i)} disabled={busy}>{i}</button>)}</div>
+          {showIdeas && <div className="ideas">{IDEAS.map((i) => <button key={i} type="button" className="idea" onClick={() => start(i)} disabled={busy}>{i}</button>)}</div>}
           <div className="rail-lite">{["Plan", "Verify", "Book", "Adapt"].map((s) => <div key={s}>{s.toUpperCase()}</div>)}</div>
           <div className="stats"><span><b>{dests.data?.length ?? "—"}</b>destinations</span><span><b>0</b>invented prices</span><span><b>HMAC</b>signed approvals</span></div>
         </div>
@@ -110,6 +114,36 @@ function Landing() {
         </section>
       )}
       <Hills />
+    </div>
+  );
+}
+
+/* ---------- experiments lab ---------- */
+const pct = (x: number | null | undefined, d = 1) => (x == null ? "—" : `${(x * 100).toFixed(d)}%`);
+function Lab() {
+  const r = useAsync(async () => { await ensureSession(); return api(`/experiments/landing_ideas/results`); }, []);
+  return (
+    <div className="page-plain">
+      <header className="topbar"><Link to="/" className="brand">W<i>.</i></Link><span className="route"><span className="codes">EXPERIMENTS</span></span></header>
+      <main className="lab-page">
+        {r.error && <div className="empty">{r.error}</div>}
+        {r.data && <>
+          <h1 className="section-title">{r.data.key}</h1>
+          <p className="panel-sub">{r.data.question} Users enter only when the variant is actually shown; conversions are recorded by the server.
+            A verdict needs {r.data.metrics[0].needed_per_arm ?? "enough"} users per arm to detect a {pct(r.data.mde_abs, 0)} lift.</p>
+          <div className={`seal ${r.data.srm.ok ? "ok" : "bad"}`}><b>{r.data.srm.ok ? "✓" : "×"}</b>{r.data.srm.meaning}{r.data.srm.p_value != null && <small>SRM p = {r.data.srm.p_value.toFixed(4)}</small>}</div>
+          {r.data.metrics.map((m: any) => (
+            <section key={m.metric}>
+              <h3 className="section-title">{m.metric.replace("_", " ")}</h3>
+              <table className="abtable"><thead><tr><th>Variant</th><th>Users</th><th>Converted</th><th>Rate</th><th>95% CI</th><th>Lift vs control</th><th>p</th><th>Verdict</th></tr></thead>
+                <tbody>{m.variants.map((v: any, i: number) => (
+                  <tr key={v.variant}><td><b>{v.variant}</b>{i === 0 && <small> control</small>}</td><td className="num">{v.users}</td><td className="num">{v.conversions}</td>
+                    <td className="num">{pct(v.rate)}</td><td className="num">{v.users ? `${pct(v.ci95[0])} – ${pct(v.ci95[1])}` : "—"}</td>
+                    <td className="num">{v.lift_abs == null ? "—" : `${v.lift_abs >= 0 ? "+" : ""}${(v.lift_abs * 100).toFixed(1)} pts`}</td>
+                    <td className="num">{v.p_value == null ? "—" : v.p_value.toFixed(3)}</td><td>{v.verdict ?? ""}</td></tr>))}</tbody></table>
+            </section>))}
+        </>}
+      </main>
     </div>
   );
 }
@@ -581,5 +615,5 @@ function Workspace() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /></Routes></ToastHost></BrowserRouter>,
+  <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /></Routes></ToastHost></BrowserRouter>,
 );

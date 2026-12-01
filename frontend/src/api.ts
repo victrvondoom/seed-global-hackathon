@@ -51,13 +51,18 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return data as T;
 }
 
-export async function ensureSession(name = "Traveller") {
-  if (store.get()) {
-    try { return await api("/auth/me"); } catch { /* fall through */ }
-  }
-  const r = await api<{ token: string; user: any }>("/auth/guest", { body: { name } });
-  store.set(r.token);
-  return r.user;
+let sessionInFlight: Promise<any> | null = null;
+/** One session per browser: concurrent callers share the in-flight request instead of each minting a guest. */
+export function ensureSession(name = "Traveller"): Promise<any> {
+  sessionInFlight ??= (async () => {
+    if (store.get()) {
+      try { return await api("/auth/me"); } catch { /* token expired: fall through */ }
+    }
+    const r = await api<{ token: string; user: any }>("/auth/guest", { body: { name } });
+    store.set(r.token);
+    return r.user;
+  })().finally(() => { setTimeout(() => { sessionInFlight = null; }, 0); });
+  return sessionInFlight;
 }
 
 export function fmt(m?: Money | null, signed = false): string {
@@ -80,16 +85,21 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 
 /** Live trip events over a fetch stream (Authorization header, no token in the URL). */
 export function useTripEvents(tripId: string | undefined, onEvent: (type: string, data: any) => void) {
+  useEventStream(tripId ? `/api/trips/${tripId}/events` : undefined, onEvent);
+}
+
+/** Server-sent events over fetch with reconnect + backoff. Shared by trips and rooms. */
+export function useEventStream(path: string | undefined, onEvent: (type: string, data: any) => void) {
   const cb = useRef(onEvent);
   cb.current = onEvent;
   useEffect(() => {
-    if (!tripId) return;
+    if (!path) return;
     const ctrl = new AbortController();
     let retry = 0;
     const run = async () => {
       while (!ctrl.signal.aborted) {
         try {
-          const res = await fetch(`/api/trips/${tripId}/events`, {
+          const res = await fetch(path, {
             headers: { Authorization: `Bearer ${store.get()}` }, signal: ctrl.signal,
           });
           if (!res.ok || !res.body) throw new Error("stream");
@@ -115,5 +125,5 @@ export function useTripEvents(tripId: string | undefined, onEvent: (type: string
     };
     run();
     return () => ctrl.abort();
-  }, [tripId]);
+  }, [path]);
 }

@@ -500,3 +500,46 @@ h2.panel { font-family: var(--display); font-weight: 600; font-size: 28px; margi
 .np-rej { color: var(--amber); }
 .np-frame { width: 100%; height: 460px; border: 1px solid var(--rule); border-radius: 10px; background: #fff8f1; }
 .np-text { white-space: pre-wrap; background: #fff; border: 1px solid var(--rule); border-radius: 10px; padding: 12px; font-size: 13px; max-height: 420px; overflow: auto; }
+
+/* ---------- top links, lab ---------- */
+.toplinks { display: flex; gap: 18px; align-items: center; font-size: 14px; }
+.toplinks a { text-decoration: none; color: rgba(255,255,255,.8); } .toplinks a:hover { color: #fff; }
+.page-plain { min-height: 100%; background: var(--paper); }
+.page-plain .topbar { display: flex; align-items: center; gap: 18px; }
+.lab-page { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
+.abtable { width: 100%; border-collapse: collapse; background: #fff; border-radius: var(--r); box-shadow: var(--shadow); font-size: 13.5px; overflow: hidden; }
+.abtable th, .abtable td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--rule); }
+.abtable th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; }
+.abtable small { color: var(--ink-3); }
+@media (max-width: 700px) { .abtable { display: block; overflow-x: auto; } }
+
+/* ---------- rooms ---------- */
+.rooms-page { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+.rooms-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 18px; align-items: start; }
+.card-plain { background: #fff; border-radius: var(--r); box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 16px; display: grid; gap: 10px; }
+.card-plain h3 { font-family: var(--display); font-weight: 500; letter-spacing: .04em; margin: 0; font-size: 17px; }
+.profile label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.profile input, .profile select, .profile textarea, .rowform input, .roomcomposer input { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; background: #fff; font-size: 14px; }
+.profile fieldset { border: 0; padding: 0; margin: 0; } .profile legend { font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { border: 1px solid var(--rule); background: #fff; border-radius: 99px; padding: 4px 11px; font-size: 13px; }
+.chips button[aria-pressed="true"] { background: var(--navy-900); color: #fff; border-color: var(--navy-900); }
+.profile .check { grid-template-columns: 20px 1fr; align-items: start; }
+.profile .check small { display: block; color: var(--ink-3); font-size: 12px; }
+.inv, .roomrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); text-decoration: none; }
+.inv span, .roomrow { flex: 1; } .inv small, .roomrow small { display: block; color: var(--ink-3); font-size: 12px; }
+.roomrow { display: block; }
+.rowform { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .rowform form { display: flex; gap: 6px; }
+.roomwrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+.roomchat { background: var(--navy-950); border-radius: var(--r); display: flex; flex-direction: column; height: min(70vh, 640px); }
+.roomlog { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.roomlog > .muted { color: rgba(255,255,255,.5); }
+.rmsg { align-self: flex-start; max-width: 80%; background: rgba(255,255,255,.08); color: #fff; border-radius: 12px; padding: 8px 12px; display: grid; gap: 2px; font-size: 14.5px; }
+.rmsg b { font-size: 12px; color: #ffb991; } .rmsg small { font-size: 10.5px; color: rgba(255,255,255,.45); justify-self: end; }
+.rmsg.mine { align-self: flex-end; background: var(--orange); } .rmsg.mine small { color: rgba(255,255,255,.75); }
+.rnote2 { padding: 0 16px 6px; font-size: 12px; color: rgba(255,255,255,.55) !important; }
+.roomcomposer { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--navy-line); }
+.roomcomposer input { flex: 1; background: rgba(255,255,255,.06); color: #fff; border-color: var(--navy-line); }
+.members { list-style: none; margin: 0; padding: 0; font-size: 14px; } .members li { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--rule); }
+.ride.match p { margin: 6px 0; font-size: 13px; }
+@media (max-width: 860px) { .rooms-grid, .roomwrap { grid-template-columns: 1fr; } }

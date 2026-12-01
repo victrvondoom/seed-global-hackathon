@@ -196,3 +196,79 @@ class SimBooking(Base):
     confirmation_code: Mapped[str | None] = mapped_column(String(40))
     ack_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ExperimentExposure(Base):
+    __tablename__ = "experiment_exposures"
+    __table_args__ = (UniqueConstraint("experiment", "user_id"),)
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    experiment: Mapped[str] = mapped_column(String(60), index=True)
+    variant: Mapped[str] = mapped_column(String(40))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ExperimentEvent(Base):
+    __tablename__ = "experiment_events"
+    __table_args__ = (UniqueConstraint("experiment", "user_id", "event"),)
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    experiment: Mapped[str] = mapped_column(String(60), index=True)
+    variant: Mapped[str] = mapped_column(String(40))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    event: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+# ---- social: opt-in profiles, travel rooms ------------------------------------------------------------------------
+
+class Profile(Base):
+    __tablename__ = "profiles"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(40))
+    home_city: Mapped[str | None] = mapped_column(String(40))
+    interests: Mapped[list[Any]] = mapped_column(default=list)
+    style: Mapped[str] = mapped_column(String(12), default="comfort")
+    bio: Mapped[str | None] = mapped_column(String(280))
+    discoverable: Mapped[bool] = mapped_column(default=False)  # off until the traveller opts in
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    title: Mapped[str] = mapped_column(String(80))
+    destination: Mapped[str | None] = mapped_column(String(3))
+    invite_code: Mapped[str] = mapped_column(String(16), unique=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class RoomMember(Base):
+    __tablename__ = "room_members"
+    room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(8), default="member")
+    joined_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class RoomInvite(Base):
+    __tablename__ = "room_invites"
+    room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    invited_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class RoomMessage(Base):
+    __tablename__ = "room_messages"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    room_id: Mapped[str] = mapped_column(ForeignKey("rooms.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    text: Mapped[str] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Block(Base):
+    __tablename__ = "blocks"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    blocked_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)

@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.api.routes import router
+from app.api.social import router as social_router
 from app.core.config import Settings, get_settings
 from app.core.errors import DomainError
 from app.services.runtime import Runtime
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     app.include_router(router)
+    app.include_router(social_router)
 
     static = Path(settings.static_dir) if settings.static_dir else Path(__file__).resolve().parents[2] / "frontend" / "dist"
     if static.is_dir():
