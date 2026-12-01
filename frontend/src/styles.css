@@ -478,3 +478,20 @@ h2.panel { font-family: var(--display); font-weight: 600; font-size: 28px; margi
 .fares small { color: var(--ink-3); font-size: 11px; }
 .notice-light { background: var(--amber-wash); color: var(--amber); border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
 .stop .card .plinks { margin-top: 6px; }
+
+/* ---------- boarding pass ---------- */
+.bpass { display: grid; grid-template-columns: 1fr auto; background: #fff; border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; margin-bottom: 14px; border-top: 5px solid var(--orange); }
+.bp-main { padding: 14px 18px; min-width: 0; }
+.bp-route { display: flex; align-items: center; gap: 14px; font-family: var(--display); font-size: 34px; margin: 4px 0 8px; }
+.bp-route span { color: var(--orange); font-size: 22px; }
+.bpass dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; margin: 0 0 8px; }
+.bpass dt { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.bpass dd { margin: 0; font-weight: 600; font-family: var(--mono); font-size: 13.5px; }
+.bp-code { padding: 16px; border-left: 2px dashed var(--rule); display: grid; place-items: center; background: #fff; }
+.bp-code svg { width: 150px; height: 150px; display: block; }
+.bp-fields { font-size: 12px; border-collapse: collapse; margin: 6px 0; } .bp-fields td { padding: 2px 12px 2px 0; } .bp-fields td:first-child { color: var(--ink-3); }
+@media (max-width: 560px) { .bpass { grid-template-columns: 1fr; } .bp-code { border-left: 0; border-top: 2px dashed var(--rule); } }
+.namepass { display: grid; gap: 6px; background: var(--orange-wash); border: 1.5px solid var(--orange); border-radius: var(--r); padding: 14px 16px; margin-bottom: 14px; font-size: 14px; }
+.namepass div { display: flex; gap: 8px; flex-wrap: wrap; }
+.namepass input { flex: 1; min-width: 180px; border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; background: #fff; }
+.namepass .bad { color: var(--red); }

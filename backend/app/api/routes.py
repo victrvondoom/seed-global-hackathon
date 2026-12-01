@@ -81,6 +81,17 @@ def me(user: User = Depends(current_user)) -> dict:
     return {"id": user.id, "name": user.name, "email": user.email, "is_guest": user.is_guest}
 
 
+class MeIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+@router.patch("/auth/me")
+def update_me(body: MeIn, user: User = Depends(current_user), ctx: Ctx = Depends(get_ctx)) -> dict:
+    user.name = " ".join(body.name.split())
+    ctx.commit()
+    return {"id": user.id, "name": user.name, "email": user.email, "is_guest": user.is_guest}
+
+
 @router.get("/meta")
 def meta(ctx: Ctx = Depends(get_ctx)) -> dict:
     s = ctx.settings

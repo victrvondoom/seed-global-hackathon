@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
 
+from app.domain import bcbp
 from app.domain.intent import missing_slots
-from app.models import ApprovalReceipt, ChatMessage, Disruption, Order, Trip, TripRevision, Voucher
+from app.models import ApprovalReceipt, ChatMessage, Disruption, Order, Trip, TripRevision, User, Voucher
 from app.services import ledger, trips
 from app.services.runtime import Ctx
 
@@ -27,6 +29,8 @@ def trip_view(ctx: Ctx, t: Trip) -> dict[str, Any]:
     db = ctx.db
     rev = trips.current_revision(ctx, t)
     orders = trips.trip_orders(ctx, t)
+    owner = db.get(User, t.owner_id)
+    owner_name = owner.name if owner else ""
     vouchers = {v.order_id: v for v in db.scalars(select(Voucher).where(Voucher.trip_id == t.id))}
     disruptions = list(db.scalars(select(Disruption).where(Disruption.trip_id == t.id).order_by(Disruption.created_at)))
     revs = list(db.scalars(select(TripRevision).where(TripRevision.trip_id == t.id).order_by(TripRevision.number)))
@@ -44,7 +48,7 @@ def trip_view(ctx: Ctx, t: Trip) -> dict[str, Any]:
         "orders": [{"id": o.id, "component": o.component, "kind": o.kind, "title": o.title, "supplier": o.supplier,
                     "supplier_ref": o.supplier_ref, "confirmation_code": o.confirmation_code, "status": o.status,
                     "amount": {"amount_minor": o.amount_minor, "currency": o.currency},
-                    "details": _strip(o.details), "voucher": None if o.id not in vouchers else {
+                    "details": _strip(o.details), "boarding_pass": _boarding_pass(o, owner_name), "voucher": None if o.id not in vouchers else {
                         "id": vouchers[o.id].id, "code": vouchers[o.id].code, "payload": vouchers[o.id].payload,
                         "signature": vouchers[o.id].signature[:16], "issued_at": vouchers[o.id].issued_at.isoformat()}}
                    for o in orders],
@@ -62,3 +66,20 @@ def trip_view(ctx: Ctx, t: Trip) -> dict[str, Any]:
 def messages_view(ctx: Ctx, t: Trip) -> list[dict[str, Any]]:
     ms = ctx.db.scalars(select(ChatMessage).where(ChatMessage.trip_id == t.id).order_by(ChatMessage.created_at))
     return [{"id": m.id, "role": m.role, "parts": m.parts, "created_at": m.created_at.isoformat()} for m in ms]
+
+
+def _boarding_pass(o: Any, name: str) -> dict[str, Any] | None:
+    """Lead passenger's IATA BCBP for a confirmed flight. Other travellers need their names on file first."""
+    d = o.details or {}
+    if o.kind != "flight" or o.status != "confirmed" or not o.confirmation_code or not d.get("number"):
+        return None
+    if len(name.split()) < 2:  # a pass for "Traveller" is useless at the gate
+        return {"needs_name": True, "error": "Add the lead passenger's first and last name, exactly as on their ID"}
+    seat, seq = bcbp.assign_seat(o.id, 0)
+    try:
+        bp = bcbp.build(name=name, pnr=o.confirmation_code, origin=d["origin"], destination=d["destination"],
+                        flight=d["number"], day=date.fromisoformat(d["depart"][:10]), seat=seat, sequence=seq)
+    except bcbp.BCBPError as e:
+        return {"error": str(e)}
+    return {"data": bp.data, "seat": bp.seat, "sequence": bp.sequence, "name": bp.fields["passenger_name"].strip(),
+            "fields": [[n, bp.fields[n]] for n, _ in bcbp.FIELDS], "symbology": "aztec", "standard": "IATA BCBP Resolution 792 · mandatory items, M1"}

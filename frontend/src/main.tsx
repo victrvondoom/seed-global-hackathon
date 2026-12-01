@@ -348,6 +348,53 @@ function OptionCard({ trip, d, o, toast, act }: { trip: Trip; d: any; o: any; to
   );
 }
 
+/** Aztec boarding pass. bwip-js is loaded lazily: it is large and only needed once a flight is confirmed. */
+const FIELD_LABEL: Record<string, string> = { format_code: "Format", legs: "Legs", passenger_name: "Passenger", eticket: "E-ticket", pnr: "Booking ref",
+  from: "From", to: "To", carrier: "Carrier", flight_number: "Flight", julian_date: "Day of year", compartment: "Cabin", seat: "Seat",
+  sequence: "Check-in seq", passenger_status: "Status", conditional_size: "Extra data size" };
+function BoardingPassCard({ o }: { o: any }) {
+  const bp = o.boarding_pass, d = o.details ?? {};
+  const [svg, setSvg] = useState("");
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    import("bwip-js/generic").then((b) => live && setSvg(b.azteccode({ bcid: "azteccode", text: bp.data, scale: 3 }, b.drawingSVG()) as string), () => setSvg(""));
+    return () => { live = false; };
+  }, [bp.data]);
+  return (
+    <div className="bpass">
+      <div className="bp-main">
+        <div className="kind">BOARDING PASS · {d.airline}</div>
+        <div className="bp-route"><b>{d.origin}</b><span>✈</span><b>{d.destination}</b></div>
+        <dl>
+          <div><dt>Passenger</dt><dd>{bp.name}</dd></div><div><dt>Flight</dt><dd>{d.number}</dd></div>
+          <div><dt>Departs</dt><dd>{dayLabel(d.depart.slice(0, 10))} · {hm(d.depart)}</dd></div>
+          <div><dt>Seat</dt><dd>{bp.seat.replace(/^0+/, "")}</dd></div><div><dt>Seq</dt><dd>{bp.sequence}</dd></div><div><dt>PNR</dt><dd>{o.confirmation_code}</dd></div>
+        </dl>
+        <button className="linkish" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide" : "What's in the code"}</button>
+        {open && <table className="bp-fields"><tbody>{bp.fields.map(([k, v]: [string, string]) => (
+          <tr key={k}><td>{FIELD_LABEL[k] ?? k}</td><td className="mono">{v.replace(/ /g, "·")}</td></tr>))}</tbody></table>}
+        <small className="muted">{bp.standard}. Seat assigned by the simulator.</small>
+      </div>
+      <div className="bp-code" aria-label={`Aztec barcode encoding ${bp.data}`} role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+    </div>
+  );
+}
+
+function NameForPass({ onSaved }: { onSaved: () => void }) {
+  const [name, setName] = useState(""); const [err, setErr] = useState("");
+  const ok = name.trim().split(/\s+/).length >= 2;
+  return (
+    <form className="namepass" onSubmit={async (e) => { e.preventDefault(); try { await api("/auth/me", { method: "PATCH", body: { name } }); onSaved(); } catch (x: any) { setErr(x.message); } }}>
+      <b>Your flights are confirmed. One step to your boarding pass.</b>
+      <span>Enter the lead passenger's first and last name exactly as on their ID.</span>
+      <div><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Asha Menon" aria-label="Passenger name as on ID" autoComplete="name" />
+        <button className="btn small" disabled={!ok}>Issue boarding pass</button></div>
+      {err && <small className="bad">{err}</small>}
+    </form>
+  );
+}
+
 function MyTrip({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string, e?: boolean) => void }) {
   const [v, setV] = useState<any>(null);
   if (!trip.orders.length) return <div className="empty"><span className="serif">Nothing booked yet.</span>Approve a verified plan and your tickets land here.</div>;
@@ -360,6 +407,8 @@ function MyTrip({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string,
           <div className="options">{d.options.map((o: any) => <OptionCard key={o.id} trip={trip} d={d} o={o} toast={toast} act={act} />)}</div>
         </div>
       ))}
+      {trip.orders.some((o) => o.boarding_pass?.needs_name) && <NameForPass onSaved={() => act(null, "Boarding passes issued")} />}
+      {trip.orders.filter((o) => o.boarding_pass?.data).map((o) => <BoardingPassCard key={"bp" + o.id} o={o} />)}
       <div className="grid2">{trip.orders.map((o) => (
         <div key={o.id} className="ticket">
           <div className="main"><div className="kind">{o.kind.toUpperCase()} · {o.supplier}</div><h4>{o.title}</h4>

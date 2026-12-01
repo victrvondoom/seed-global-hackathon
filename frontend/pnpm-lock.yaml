@@ -20,6 +20,9 @@ importers:
       '@fontsource/oswald':
         specifier: ^5.3.0
         version: 5.3.0
+      bwip-js:
+        specifier: 4.5.1
+        version: 4.5.1
       d3-geo:
         specifier: 3.1.1
         version: 3.1.1
@@ -516,6 +519,10 @@ packages:
   browserslist@4.29.6:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
+    hasBin: true
+
+  bwip-js@4.5.1:
+    resolution: {integrity: sha512-83yQCKiIftz5YonnsTh6wIkFoHHWl+B/XaGWD1UdRw7aB6XP9JtyYP9n8sRy3m5rzL+Ch/RUPnu28UW0RrPZUA==}
     hasBin: true
 
   camelcase@5.3.1:
@@ -1182,6 +1189,8 @@ snapshots:
       electron-to-chromium: 1.5.494
       node-releases: 2.0.65
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
+
+  bwip-js@4.5.1: {}
 
   camelcase@5.3.1: {}
 
