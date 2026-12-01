@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, fmt, useAsync } from "./api";
+import { t } from "./i18n";
 import type { Trip } from "./api";
 import { Companions } from "./rooms";
 
@@ -94,7 +95,7 @@ export function LivePanel({ trip }: { trip: Trip }) {
       <p className="panel-sub">{route.from.city} → {route.to.city} · {route.pax} traveller{route.pax > 1 ? "s" : ""} · return · {route.days_out} days out. Every figure carries its source; only the flight is a bookable quote.
         <button className="linkish" style={{ marginLeft: 8 }} onClick={q.reload}>Refresh</button></p>
 
-      <h3 className="section-title">How to get there</h3>
+      <h3 className="section-title">{t("how_to_get_there")}</h3>
       <div className="modes">{opts.map((o) => (
         <div key={o.mode} className={`mode${o.bookable ? " bookable" : ""}`}>
           <div className="mode-head"><span className="mi" aria-hidden>{MODE_ICON[o.mode]}</span><b>{o.label}</b>
@@ -114,7 +115,7 @@ export function LivePanel({ trip }: { trip: Trip }) {
 
       <Companions tripId={trip.id} city={route.to.city} />
 
-      <h3 className="section-title">Why this price — and why it moves</h3>
+      <h3 className="section-title">{t("why_price")}</h3>
       <ul className="story">{price_story.map((s: Story) => (
         <li key={s.key} className={s.direction}>
           <span className="arrow" aria-label={s.direction === "up" ? "pushes price up" : s.direction === "down" ? "pulls price down" : "neutral"}>{ARROW[s.direction]}</span>

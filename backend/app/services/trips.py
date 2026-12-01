@@ -33,7 +33,7 @@ from app.services import ledger
 from app.services.runtime import Ctx, Runtime
 from app.suppliers.base import SupplierError
 from app.suppliers.simulator.adapter import airport_place
-from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
+from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, cross_border
 
 log = logging.getLogger(__name__)
 BOOK_ORDER = {"flight": 0, "hotel": 1, "transfer": 2, "activity": 3}
@@ -214,7 +214,7 @@ def reprice(ctx: Ctx, trip: Trip) -> dict[str, Any]:
               rules.check_currency(Money(amount_minor=q.amount_minor, currency=q.currency) for q in new_quotes),
               rules.check_budget(estimate_total, intent.budget)]
     dest = DESTINATIONS.get(intent.destination or "")
-    checks += rules.check_itinerary_timing(items, international=bool(dest and dest.international))
+    checks += rules.check_itinerary_timing(items, international=cross_border(intent.origin, intent.destination))
     if unavailable:
         checks.insert(0, rules.RuleCheck(code="supplier.available", status="block", title="No longer available",
                                          detail="; ".join(f"{u['title']}: {u['reason']}" for u in unavailable)))
@@ -446,7 +446,7 @@ def schedule_reconcile(rt: Runtime, trip_id: str) -> None:
 # ---- adapt: disruptions --------------------------------------------------------------------
 def _exit_buffers(intent: TripIntent) -> tuple[int, int]:
     dest = DESTINATIONS.get(intent.destination or "")
-    intl = bool(dest and dest.international)
+    intl = cross_border(intent.origin, dest.code if dest else None)
     return ((rules.EXIT_BUFFER_INTL, rules.AIRPORT_BEFORE_INTL) if intl
             else (rules.EXIT_BUFFER_DOMESTIC, rules.AIRPORT_BEFORE_DOMESTIC))
 

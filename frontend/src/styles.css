@@ -543,3 +543,17 @@ h2.panel { font-family: var(--display); font-weight: 600; font-size: 28px; margi
 .members { list-style: none; margin: 0; padding: 0; font-size: 14px; } .members li { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--rule); }
 .ride.match p { margin: 6px 0; font-size: 13px; }
 @media (max-width: 860px) { .rooms-grid, .roomwrap { grid-template-columns: 1fr; } }
+
+/* ---------- international: prefs, entry, tz, RTL ---------- */
+.prefsbar { display: flex; gap: 6px; align-items: center; }
+.prefsbar select { font-size: 12.5px; border-radius: 8px; padding: 5px 6px; border: 1px solid var(--rule); background: #fff; color: var(--ink); max-width: 130px; }
+.prefsbar.dark select { background: rgba(255,255,255,.08); color: #fff; border-color: var(--navy-line); }
+.prefsbar.dark option { color: var(--ink); }
+.entry { background: #fff; border-radius: var(--r); box-shadow: var(--shadow); padding: 12px 16px; display: grid; gap: 6px; font-size: 14px; border-inline-start: 4px solid var(--rule); }
+.entry.check_required { border-inline-start-color: var(--amber); }
+.entry.no_border { border-inline-start-color: var(--green); }
+.entry ul { margin: 0; padding-inline-start: 18px; } .entry li { margin: 3px 0; } .entry small { color: var(--ink-3); }
+.stop .t em.tz { display: block; font-style: normal; font-size: 10px; color: var(--orange-deep); }
+[dir="rtl"] .stop .t, [dir="rtl"] .rline, [dir="rtl"] .plan-lines div { text-align: start; }
+[dir="rtl"] .bp-route span { transform: scaleX(-1); }
+@media (max-width: 860px) { .prefsbar select { max-width: 92px; } }

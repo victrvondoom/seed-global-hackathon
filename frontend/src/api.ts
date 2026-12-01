@@ -65,15 +65,37 @@ export function ensureSession(name = "Traveller"): Promise<any> {
   return sessionInFlight;
 }
 
-export function fmt(m?: Money | null, signed = false): string {
+/** Display preferences, set by PrefsProvider. Amounts are charged in the supplier's currency (INR). */
+export const display = { currency: "INR", perInr: {} as Record<string, number>, locale: "en-IN" };
+
+/** The amount as charged. Use wherever money is committed: approve buttons, signed scopes, receipts. */
+export function fmtExact(m?: Money | null, signed = false): string {
   if (!m) return "—";
   const v = Math.round(m.amount_minor / 100);
-  const s = new Intl.NumberFormat("en-IN", { style: "currency", currency: m.currency || "INR", maximumFractionDigits: 0 }).format(Math.abs(v));
+  const s = new Intl.NumberFormat(display.locale, { style: "currency", currency: m.currency || "INR", maximumFractionDigits: 0 }).format(Math.abs(v));
   return (v < 0 ? "−" : signed && v > 0 ? "+" : "") + s;
+}
+
+/** The amount in the traveller's display currency, marked ≈ when converted (ECB reference rate). */
+export function fmt(m?: Money | null, signed = false): string {
+  if (!m) return "—";
+  const rate = display.perInr[display.currency];
+  if (m.currency !== "INR" || display.currency === "INR" || !rate) return fmtExact(m, signed);
+  const v = (m.amount_minor / 100) * rate;
+  const s = new Intl.NumberFormat(display.locale, { style: "currency", currency: display.currency, maximumFractionDigits: 0 }).format(Math.abs(v));
+  return "≈" + (v < 0 ? "−" : signed && v > 0 ? "+" : "") + s;
 }
 export const hm = (iso?: string) => (iso ? iso.slice(11, 16) : "");
 export const dayLabel = (iso: string) =>
-  new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  new Date(iso + "T00:00:00").toLocaleDateString(display.locale, { weekday: "short", day: "numeric", month: "short" });
+/** Short zone name (GMT, EST, GMT+5:30) for a local wall-clock time at an IANA zone. */
+export const tzName = (iso: string, tz?: string) => {
+  if (!tz) return "";
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(iso.slice(0, 10) + "T12:00:00Z"))
+      .find((p) => p.type === "timeZoneName")?.value ?? "";
+  } catch { return ""; }
+};
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);

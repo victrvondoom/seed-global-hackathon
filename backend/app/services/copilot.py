@@ -15,7 +15,7 @@ from app.domain.planner import quick_estimate
 from app.models import ChatMessage, Trip
 from app.services import ledger, trips
 from app.services.runtime import Ctx
-from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, METROS
+from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, METROS, WORLD_ORIGINS, cross_border
 
 SLOT_PROMPT = {
     "destination": "Where would you like to go?",
@@ -41,7 +41,7 @@ def suggest_destinations(ctx: Ctx, intent: TripIntent, month: int, limit: int = 
         s = _climate_score(d, month) * 3
         overlap = set(intent.interests) & set(d.tags)
         s += 1.2 * len(overlap)
-        if intent.origin and d.international:
+        if intent.origin and cross_border(intent.origin, d.code):
             s -= 0.4
         scored.append((s, d, overlap))
     scored.sort(key=lambda x: -x[0])
@@ -106,7 +106,7 @@ def _choices(ctx: Ctx, intent: TripIntent, slot: str) -> list[dict[str, Any]]:
     if slot == "destination":
         return suggest_destinations(ctx, intent, intent.month or (ctx.clock.today().month % 12) + 1, limit=4)
     if slot == "origin":
-        return [{"label": AIRPORTS[c].city, "detail": c, "value": {"code": c}} for c in METROS]
+        return [{"label": AIRPORTS[c].city, "detail": c, "value": {"code": c}} for c in (*METROS, *WORLD_ORIGINS[:4])]
     if slot == "nights":
         return [{"label": f"{n + 1} days", "detail": f"{n} nights", "value": {"nights": n}} for n in (2, 3, 4, 6)]
     if slot == "travellers":

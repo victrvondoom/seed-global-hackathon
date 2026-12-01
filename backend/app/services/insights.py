@@ -14,7 +14,7 @@ from app.live.sources import CURRENCY_BY_COUNTRY
 from app.models import Trip
 from app.services import trips
 from app.services.runtime import Ctx
-from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
+from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, cross_border
 
 
 def build(ctx: Ctx, trip: Trip) -> dict[str, Any]:
@@ -27,10 +27,11 @@ def build(ctx: Ctx, trip: Trip) -> dict[str, Any]:
     end = start + timedelta(days=intent.nights or 3)
     o, d = AIRPORTS[intent.origin], AIRPORTS[dest.code]
     live = ctx.rt.live
+    intl = cross_border(o.code, d.code)
     currency = CURRENCY_BY_COUNTRY.get(dest.country)
     with ThreadPoolExecutor(max_workers=5) as ex:  # independent sources: total latency = slowest one
         f_air = ex.submit(live.air_traffic, dest.code, d.lat, d.lng)
-        f_road = None if dest.international else ex.submit(live.road, (o.lat, o.lng), (d.lat, d.lng))
+        f_road = None if intl else ex.submit(live.road, (o.lat, o.lng), (d.lat, d.lng))
         f_cpi = ex.submit(live.india_cpi)
         f_fx = ex.submit(live.fx, currency, today) if currency else None
         f_wx = ex.submit(live.weather, d.lat, d.lng, start, end, today)
@@ -53,11 +54,11 @@ def build(ctx: Ctx, trip: Trip) -> dict[str, Any]:
             flight = {"cost": line["amount"], "hours": hours}
     pax = intent.travellers.total
     transport = insights.transport_options(origin={"lat": o.lat, "lng": o.lng}, dest={"lat": d.lat, "lng": d.lng},
-                                           international=dest.international, pax=pax, flight=flight, road=road)
+                                           international=intl, pax=pax, flight=flight, road=road)
     overland = any(x["mode"] != "flight" for x in transport["options"])
     hand_offs = platforms.intercity(o_code=o.code, d_code=d.code, o_city=o.city, d_city=dest.city, day=start,
                                     adults=intent.travellers.adults, children=intent.travellers.children,
-                                    international=dest.international, overland=overland,
+                                    international=intl, overland=overland,
                                     o_ll=(o.lat, o.lng), d_ll=(d.lat, d.lng))
     for opt in transport["options"]:
         opt["platforms"] = hand_offs.get(opt["mode"], [])

@@ -23,6 +23,9 @@ ALIASES: dict[str, str] = {
     "leh": "IXL", "ladakh": "IXL",
     "andaman": "IXZ", "andamans": "IXZ", "port blair": "IXZ", "havelock": "IXZ",
     "dubai": "DXB", "singapore": "SIN", "bangkok": "BKK", "thailand": "BKK",
+    "london": "LHR", "heathrow": "LHR", "uk": "LHR", "new york": "JFK", "nyc": "JFK", "jfk": "JFK",
+    "frankfurt": "FRA", "germany": "FRA", "paris": "CDG", "france": "CDG", "sydney": "SYD", "australia": "SYD",
+    "tokyo": "NRT", "japan": "NRT", "toronto": "YYZ", "canada": "YYZ",
 }
 _ALIAS_ORDER = sorted(ALIASES, key=len, reverse=True)
 

@@ -21,6 +21,8 @@ from app.services import copilot, ledger, trips, views
 from app.services import insights as insights_service
 from app.notices import service as notice_service
 from app.experiments import core as experiments
+from app.intl import entry
+from app.live.sources import DISPLAY_CURRENCIES
 from app.services.runtime import Ctx
 from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS
 from app.api.deps import current_user, get_ctx, owned_trip
@@ -283,6 +285,27 @@ def get_notice(did: str, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(ge
 def check_notice(body: dict, did: str, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
     """For agents: submit a fill, get the template's verdict (and the rendered notice only if accepted)."""
     return notice_service.render_checked(body, notice_service.facts_for(ctx, trip, _disruption(ctx, trip, did)))
+
+
+@router.get("/fx")
+def fx_rates(ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Display-only conversion rates. Every booking and approval stays in the supplier's currency (INR)."""
+    env = ctx.rt.live.rates(DISPLAY_CURRENCIES)
+    return {**env, "currencies": list(DISPLAY_CURRENCIES)}
+
+
+@router.get("/trips/{trip_id}/entry")
+def trip_entry(passport: str | None = None, trip: Trip = Depends(owned_trip), ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Where to check visa/entry rules for this trip and passport. Never states the rules themselves."""
+    intent = trips.intent_of(trip)
+    dest = AIRPORTS.get(intent.destination or "")
+    if not dest:
+        raise DomainError("entry.needs_destination", "Pick a destination first")
+    plans = (trip.search or {}).get("plans") or []
+    plan = next((p for p in plans if p["id"] == trip.selected_plan_id), plans[0] if plans else None)
+    vias = [i["meta"].get("via") for i in (plan["itinerary"] if plan else []) if i.get("kind") == "flight"]
+    transit = [AIRPORTS[v].country for v in vias if v and v in AIRPORTS]
+    return entry.entry_info((passport or "").upper() or None, dest.country, transit)
 
 
 @router.get("/trips/{trip_id}/insights")

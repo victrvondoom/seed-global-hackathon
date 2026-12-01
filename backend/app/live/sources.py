@@ -17,6 +17,7 @@ import httpx
 # AED is not in the ECB reference set; it has been pegged to the US dollar at 3.6725 since 1997.
 AED_PER_USD = 3.6725
 CURRENCY_BY_COUNTRY = {"UAE": "AED", "Thailand": "THB", "Singapore": "SGD"}
+DISPLAY_CURRENCIES = ("INR", "USD", "EUR", "GBP", "AED", "SGD", "THB", "AUD", "JPY", "CAD")
 
 Envelope = dict[str, Any]
 
@@ -120,3 +121,19 @@ class LiveSources:
             return {"days": len(d["time"]), "rain_mm_total": round(sum(rain), 1),
                     "max_c": max(x for x in d["temperature_2m_max"] if x is not None)}
         return self._get(f"wx:{lat}:{lng}:{start}", 3 * 3600, "Open-Meteo forecast", url, parse)
+
+
+    def rates(self, symbols: tuple[str, ...]) -> Envelope:
+        """Units of each currency per 1 INR (ECB reference, via Frankfurter). AED derived from the USD peg."""
+        ecb = sorted({"USD" if c == "AED" else c for c in symbols if c != "INR"})
+        url = f"https://api.frankfurter.dev/v1/latest?base=INR&symbols={','.join(ecb)}"
+
+        def parse(j: dict) -> dict:
+            r = j.get("rates") or {}
+            if not r:
+                raise ValueError("no rates")
+            out = {c: r[c] for c in ecb if c in r}
+            if "AED" in symbols and "USD" in r:
+                out["AED"] = round(r["USD"] * AED_PER_USD, 8)
+            return {"base": "INR", "date": j.get("date"), "per_inr": {"INR": 1.0, **out}}
+        return self._get(f"rates:{','.join(ecb)}", 3600, "European Central Bank reference rates (Frankfurter)", url, parse)

@@ -10,7 +10,9 @@ import "./styles.css";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { api, dayLabel, ensureSession, fmt, hm, useAsync, useTripEvents } from "./api";
+import { api, dayLabel, ensureSession, fmt, fmtExact, hm, tzName, useAsync, useTripEvents } from "./api";
+import { t } from "./i18n";
+import { PrefsBar, PrefsProvider, usePrefs } from "./prefs";
 import type { Item, Message, Part, Plan, Trip } from "./api";
 import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./components";
 import { verifyChain, verifyScope } from "./trust";
@@ -89,25 +91,25 @@ function Landing() {
   return (
     <div className="landing">
       <div className="tricolor"><i /><i /><i /></div>
-      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><nav className="toplinks"><Link to="/rooms">Rooms</Link><Link to="/lab">Experiments</Link><span className="live">Prices verified live</span></nav></header>
+      <header className="landing-top"><Link to="/" className="brand">WAYPOINT<i>.</i></Link><nav className="toplinks"><Link to="/rooms">{t("rooms")}</Link><Link to="/lab">{t("experiments")}</Link><PrefsBar /></nav></header>
       <main className="landing-hero">
         <div>
           <h1 className="wordmark">WAYPOINT<span>.</span></h1>
-          <p className="tag">Plan it. Verify it. Book it. Adapt.</p>
-          <p className="lede">Tell us the trip in your own words. Every price is checked with the supplier, and nothing is booked without your signed approval.</p>
+          <p className="tag">{t("tagline")}</p>
+          <p className="lede">{t("lede")}</p>
           <form className="composer-hero" onSubmit={(e) => { e.preventDefault(); start(); }}>
-            <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Where to? Press / to type" aria-label="Describe your trip" />
-            <button className="btn" disabled={busy}>{busy ? "Starting…" : "Plan trip"}</button>
+            <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("where")} aria-label="Describe your trip" />
+            <button className="btn" disabled={busy}>{busy ? t("starting") : t("plan_trip")}</button>
           </form>
           {showIdeas && <div className="ideas">{IDEAS.map((i) => <button key={i} type="button" className="idea" onClick={() => start(i)} disabled={busy}>{i}</button>)}</div>}
-          <div className="rail-lite">{["Plan", "Verify", "Book", "Adapt"].map((s) => <div key={s}>{s.toUpperCase()}</div>)}</div>
-          <div className="stats"><span><b>{dests.data?.length ?? "—"}</b>destinations</span><span><b>0</b>invented prices</span><span><b>HMAC</b>signed approvals</span></div>
+          <div className="rail-lite">{t("stages").split("|").map((s) => <div key={s}>{s}</div>)}</div>
+          <div className="stats"><span><b>{dests.data?.length ?? "—"}</b>{t("destinations")}</span><span><b>0</b>{t("invented")}</span><span><b>HMAC</b>{t("signed")}</span></div>
         </div>
         <LiveGlobe dests={dests.data ?? []} onPick={(d) => { setText(`${d.city} for 4 nights next month, 2 adults`); input.current?.focus(); }} />
       </main>
       {!!trips.data?.length && (
         <section className="trips-strip">
-          <h2>Your trips</h2>
+          <h2>{t("your_trips")}</h2>
           <div className="trip-chips">{trips.data.slice(0, 8).map((t) => (
             <Link key={t.id} to={`/trips/${t.id}`} className="trip-chip">{t.title}<small>{t.stage} · {new Date(t.updated_at).toLocaleDateString("en-IN")}</small></Link>
           ))}</div>
@@ -249,18 +251,18 @@ function Itinerary({ items, tripId }: { items: Item[]; tripId: string }) {
   return (
     <>
       <div className="dayfilter">
-        <button aria-pressed={day === null} onClick={() => setDay(null)}>All days</button>
-        {days.map((d) => <button key={d} aria-pressed={day === d} onClick={() => setDay(d)}>Day {d}</button>)}
-        <button className="linkish noprint" style={{ marginLeft: "auto" }} onClick={() => window.print()}>Print</button>
+        <button aria-pressed={day === null} onClick={() => setDay(null)}>{t("all_days")}</button>
+        {days.map((d) => <button key={d} aria-pressed={day === d} onClick={() => setDay(d)}>{t("day", { n: d })}</button>)}
+        <button className="linkish noprint" style={{ marginLeft: "auto" }} onClick={() => window.print()}>{t("print")}</button>
       </div>
       <div className="days">{days.filter((d) => day == null || d === day).map((d) => {
         const its = items.filter((i) => i.day === d);
         return (
           <section key={d} className="day">
-            <h3>Day {d} <small>{dayLabel(its[0].date)}</small></h3>
+            <h3>{t("day", { n: d })} <small>{dayLabel(its[0].date)}</small></h3>
             {its.map((i) => (
               <div key={i.id} className={`stop k-${i.kind} s-${i.status}${i.kind === "leg" || i.kind === "transfer" ? " leg" : ""}`}>
-                <div className="t">{hm(i.start)}{i.end && <s>{hm(i.end)}</s>}</div>
+                <div className="t">{hm(i.start)}{i.kind === "flight" && <em className="tz">{tzName(i.start, i.meta?.dep_tz)}</em>}{i.end && <s>{hm(i.end)}{i.kind === "flight" && " " + tzName(i.end, i.meta?.arr_tz)}</s>}</div>
                 <div className="pin"><i /></div>
                 <div className="card"><b>{ICON[i.kind] ?? ""} {i.title}{i.status !== "planned" && <span className={`badge ${i.status}`}>{i.status.replace("_", " ")}</span>}</b>{i.subtitle && <small>{i.subtitle}</small>}
                   {(() => { const r = rideFor(i.id); return r && !r.booked_by_waypoint ? <PlatformLinks links={r.links} copyText={rideCopy(r)} /> : null; })()}</div>
@@ -309,7 +311,7 @@ function Verify({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string,
     const sel = trip.search?.plans.find((p) => p.id === trip.selected_plan_id);
     return sel
       ? <div className="empty"><span className="serif">{sel.name} is on hold.</span>Estimates are {fmt(sel.costs.bookable_total)} bookable. Recheck every price with the suppliers before you sign anything.
-          <div style={{ marginTop: 14 }}><button className="btn" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Recheck live prices</button></div></div>
+          <div style={{ marginTop: 14 }}><button className="btn" onClick={() => act("/checkout/reprice", "Prices rechecked")}>{t("recheck_live")}</button></div></div>
       : <div className="empty"><span className="serif">Not verified yet.</span>Choose a plan in Compare, then recheck prices with every supplier.</div>;
   }
   const moved = co.previous_total.amount_minor !== co.total.amount_minor;
@@ -330,26 +332,28 @@ function Verify({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string,
   const buffer = forge.data?.signal?.buffer;
   return (
     <div className="verify">
+      <EntryCheck tripId={trip.id} />
       <div className="pricebox">
         <div className="row">{moved && <span className="was num">{fmt(co.previous_total)}</span>}<SplitFlap text={fmt(co.total)} /></div>
         <p>{moved ? `Suppliers moved the price by ${fmt({ ...co.total, amount_minor: co.total.amount_minor - co.previous_total.amount_minor }, true)}.` : "Every price matched the supplier."}</p>
         {!booked && (
           <div className={`quoteclock${lapsed ? " lapsed" : left < 120 ? " low" : ""}`}>
             <div className="bar"><i style={{ width: `${Math.min(100, (left / ttl) * 100)}%` }} /></div>
-            <span>{lapsed ? "Quote lapsed — recheck before approving" : `Quote held ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</span>
+            <span>{lapsed ? t("quote_lapsed") : t("quote_held", { t: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` })}</span>
             {buffer && <span className="muted">If it lapses, the trip could move up to {fmt(buffer)} (90% band, {forge.data.signal.headline.toLowerCase()})</span>}
           </div>
         )}
         <div className="actions">
-          <button className="btn" disabled={busy || !!co.unavailable?.length || booked || lapsed || !sealOk(seal)} onClick={book}>{busy ? "Booking…" : booked ? "Booked" : `Approve & book ${fmt(co.total)}`}</button>
-          {!booked && <button className="btn ghost" onClick={() => act("/checkout/reprice", "Prices rechecked")}>Recheck</button>}
-          {!booked && <button className="btn ghost" onClick={() => act("/plans/release", "Back to plans")}>Change plan</button>}
+          <button className="btn" disabled={busy || !!co.unavailable?.length || booked || lapsed || !sealOk(seal)} onClick={book}>{busy ? t("booking") : booked ? t("booked") : t("approve_book", { amount: fmtExact(co.total) })}</button>
+          {!booked && <button className="btn ghost" onClick={() => act("/checkout/reprice", "Prices rechecked")}>{t("recheck")}</button>}
+          {!booked && <button className="btn ghost" onClick={() => act("/plans/release", "Back to plans")}>{t("change_plan")}</button>}
         </div>
       </div>
+      {fmt(co.total) !== fmtExact(co.total) && <p className="disclaimer">{t("charged_in", { amount: fmtExact(co.total) })} {fmt(co.total)}</p>}
       {!!co.changes?.length && <div className="changes">{co.changes.map((c: any) => <div key={c.component} className="change"><span>{c.title ?? c.component}<small>was {fmt(c.previous)}{c.reason ? ` · ${c.reason}` : ""}</small></span><MoneyText m={c.delta} signed /></div>)}</div>}
       <div className="changes">
-        <h4 className="wysiwys">WHAT YOU SIGN</h4>
-        {co.scope?.items?.map((it: any) => <div key={it.quote_id} className="change"><span>{it.title}<small>{it.supplier} · quote {it.quote_id} · terms {String(it.terms_digest).slice(0, 10)}…</small></span><span className="num">{fmt({ amount_minor: it.amount_minor, currency: it.currency })}</span></div>)}
+        <h4 className="wysiwys">{t("what_you_sign")}</h4>
+        {co.scope?.items?.map((it: any) => <div key={it.quote_id} className="change"><span>{it.title}<small>{it.supplier} · quote {it.quote_id} · terms {String(it.terms_digest).slice(0, 10)}…</small></span><span className="num">{fmtExact({ amount_minor: it.amount_minor, currency: it.currency })}</span></div>)}
         <Seal v={seal} />
         <div className="digest">sha256 · {co.digest}</div>
       </div>
@@ -398,14 +402,14 @@ function BoardingPassCard({ o }: { o: any }) {
   return (
     <div className="bpass">
       <div className="bp-main">
-        <div className="kind">BOARDING PASS · {d.airline}</div>
+        <div className="kind">{t("boarding_pass")} · {d.airline}</div>
         <div className="bp-route"><b>{d.origin}</b><span>✈</span><b>{d.destination}</b></div>
         <dl>
-          <div><dt>Passenger</dt><dd>{bp.name}</dd></div><div><dt>Flight</dt><dd>{d.number}</dd></div>
-          <div><dt>Departs</dt><dd>{dayLabel(d.depart.slice(0, 10))} · {hm(d.depart)}</dd></div>
-          <div><dt>Seat</dt><dd>{bp.seat.replace(/^0+/, "")}</dd></div><div><dt>Seq</dt><dd>{bp.sequence}</dd></div><div><dt>PNR</dt><dd>{o.confirmation_code}</dd></div>
+          <div><dt>{t("passenger")}</dt><dd>{bp.name}</dd></div><div><dt>{t("flight")}</dt><dd>{d.number}</dd></div>
+          <div><dt>{t("departs")}</dt><dd>{dayLabel(d.depart.slice(0, 10))} · {hm(d.depart)} {tzName(d.depart, AIRPORT_TZ[d.origin])}</dd></div>
+          <div><dt>{t("seat")}</dt><dd>{bp.seat.replace(/^0+/, "")}</dd></div><div><dt>Seq</dt><dd>{bp.sequence}</dd></div><div><dt>{t("pnr")}</dt><dd>{o.confirmation_code}</dd></div>
         </dl>
-        <button className="linkish" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide" : "What's in the code"}</button>
+        <button className="linkish" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? t("hide") : t("whats_in_code")}</button>
         {open && <table className="bp-fields"><tbody>{bp.fields.map(([k, v]: [string, string]) => (
           <tr key={k}><td>{FIELD_LABEL[k] ?? k}</td><td className="mono">{v.replace(/ /g, "·")}</td></tr>))}</tbody></table>}
         <small className="muted">{bp.standard}. Seat assigned by the simulator.</small>
@@ -438,6 +442,31 @@ function NoticePreview({ tripId, did }: { tripId: string; did: string }) {
   );
 }
 
+const AIRPORT_TZ: Record<string, string> = { LHR: "Europe/London", JFK: "America/New_York", FRA: "Europe/Berlin", CDG: "Europe/Paris",
+  SYD: "Australia/Sydney", NRT: "Asia/Tokyo", YYZ: "America/Toronto", DXB: "Asia/Dubai", SIN: "Asia/Singapore", BKK: "Asia/Bangkok" };
+
+/** Where to check visa / entry rules for this passport. Links official sources; never states the rules. */
+function EntryCheck({ tripId }: { tripId: string }) {
+  const { passport } = usePrefs();
+  const e = useAsync(() => api(`/trips/${tripId}/entry${passport ? `?passport=${passport}` : ""}`), [tripId, passport]);
+  if (!e.data || e.data.status === "no_border" && !passport) return null;
+  const d = e.data;
+  return (
+    <div className={`entry ${d.status}`}>
+      <b>🛂 {t("entry_title")}</b>
+      {d.status === "needs_passport" && <span>{t("entry_choose")}</span>}
+      {d.status === "no_border" && <span>{t("entry_none")}</span>}
+      {d.status === "unsupported_passport" && <span>{d.message}</span>}
+      {d.status === "check_required" && <>
+        <span>{d.message}</span>
+        <ul>{d.sources.map((x: any) => <li key={x.url}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} ↗</a>
+          <small> · {x.authority}{x.checked === "unverified" && ` · ${t("unverified")}`}</small></li>)}</ul>
+        <small className="muted">{t("entry_disclaimer")}</small>
+      </>}
+    </div>
+  );
+}
+
 function NameForPass({ onSaved }: { onSaved: () => void }) {
   const [name, setName] = useState(""); const [err, setErr] = useState("");
   const ok = name.trim().split(/\s+/).length >= 2;
@@ -465,6 +494,7 @@ function MyTrip({ trip, act, toast }: { trip: Trip; act: Act; toast: (m: string,
           <div className="options">{d.options.map((o: any) => <OptionCard key={o.id} trip={trip} d={d} o={o} toast={toast} act={act} />)}</div>
         </div>
       ))}
+      <EntryCheck tripId={trip.id} />
       {trip.orders.some((o) => o.boarding_pass?.needs_name) && <NameForPass onSaved={() => act(null, "Boarding passes issued")} />}
       {trip.orders.filter((o) => o.boarding_pass?.data).map((o) => <BoardingPassCard key={"bp" + o.id} o={o} />)}
       <div className="grid2">{trip.orders.map((o) => (
@@ -558,20 +588,20 @@ function Workspace() {
   const { id } = useParams();
   const toast = useToast();
   const [live, setLive] = useState(false);
-  const t = useAsync(async () => { await ensureSession(); return api<Trip>(`/trips/${id}`); }, [id]);
-  const trip = t.data;
+  const tq = useAsync(async () => { await ensureSession(); return api<Trip>(`/trips/${id}`); }, [id]);
+  const trip = tq.data;
   const [tab, setTab] = useState<Tab>("Compare");
   const stage = useRef<string>();
   useEffect(() => { if (trip && stage.current !== trip.stage) { setTab(TAB_FOR[trip.stage]); stage.current = trip.stage; } }, [trip?.stage]); // eslint-disable-line
-  useTripEvents(id, () => { setLive(true); t.reload(); });
+  useTripEvents(id, () => { setLive(true); tq.reload(); });
 
   const act: Act = async (path, ok, body = {}) => {
-    try { if (path) await api(`/trips/${id}${path}`, { body }); await t.reload(); ok && toast(ok); }
+    try { if (path) await api(`/trips/${id}${path}`, { body }); await tq.reload(); ok && toast(ok); }
     catch (e: any) { toast(e.message, true); }
   };
   const share = () => navigator.clipboard?.writeText(location.href).then(() => toast("Link copied"), () => toast("Copy failed", true));
 
-  if (t.error) return <div className="loading">{t.error} · <Link to="/">Home</Link></div>;
+  if (tq.error) return <div className="loading">{tq.error} · <Link to="/">Home</Link></div>;
   if (!trip) return <div className="loading">Loading trip…</div>;
   const sel = trip.search?.plans.find((p) => p.id === trip.selected_plan_id);
   const items = trip.revision?.itinerary ?? sel?.itinerary ?? trip.search?.plans[0]?.itinerary ?? [];
@@ -586,14 +616,15 @@ function Workspace() {
         <div className="route"><span className="codes">{i.origin ?? "···"}<em>→</em>{i.destination ?? "···"}</span>
           <span className="meta">{trip.title}{i.nights ? ` · ${i.nights} nights` : ""}</span></div>
         <StageRail stage={trip.stage} />
-        <button className="btn small ghost noprint" onClick={share}>Share</button>
-        <span className={`live${live ? "" : " off"}`}>{live ? "Live" : "Idle"}</span>
+        <button className="btn small ghost noprint" onClick={share}>{t("share")}</button>
+        <PrefsBar />
+        <span className={`live${live ? "" : " off"}`}>{live ? t("live") : t("idle")}</span>
       </header>
       <div className="work">
-        <Chat trip={trip} onTrip={() => t.reload()} onPick={(pid) => act(`/plans/${pid}/select`, "Plan selected").then(() => setTab("Compare"))} />
+        <Chat trip={trip} onTrip={() => tq.reload()} onPick={(pid) => act(`/plans/${pid}/select`, "Plan selected").then(() => setTab("Compare"))} />
         <main className="col maincol">
           <div className="tabs" role="tablist">{TABS.map((x) => (
-            <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x}{x === "My Trip" && openDisruption && <span className="dot" />}</button>))}</div>
+            <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{t(`tab.${x}` as any)}{x === "My Trip" && openDisruption && <span className="dot" />}</button>))}</div>
           <div className="panel" key={tab}>
             {tab === "Compare" && <Compare trip={trip} act={act} />}
             {tab === "Itinerary" && <Itinerary items={items} tripId={trip.id} />}
@@ -609,11 +640,11 @@ function Workspace() {
           <TrustPanel trip={trip} />
         </aside>
       </div>
-      <nav className="mobile-nav">{TABS.map((x) => <button key={x} aria-pressed={tab === x} onClick={() => setTab(x)}>{x}</button>)}</nav>
+      <nav className="mobile-nav">{TABS.map((x) => <button key={x} aria-pressed={tab === x} onClick={() => setTab(x)}>{t(`tab.${x}` as any)}</button>)}</nav>
     </div>
   );
 }
 
 createRoot(document.getElementById("root")!).render(
-  <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /></Routes></ToastHost></BrowserRouter>,
+  <PrefsProvider>{() => <BrowserRouter><ToastHost><Routes><Route path="/" element={<Landing />} /><Route path="/trips/:id" element={<Workspace />} /><Route path="/lab" element={<Lab />} /><Route path="/rooms" element={<RoomsHome />} /><Route path="/rooms/:id" element={<RoomView />} /></Routes></ToastHost></BrowserRouter>}</PrefsProvider>,
 );
