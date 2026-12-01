@@ -460,3 +460,21 @@ h2.panel { font-family: var(--display); font-weight: 600; font-size: 28px; margi
 .sky th { text-align: left; font-weight: 500; color: rgba(255,255,255,.5); font-size: 11px; letter-spacing: .06em; padding: 4px 0; }
 .sky td { padding: 5px 0; border-top: 1px solid var(--navy-line); }
 .sky .disclaimer, .sky .ev { color: rgba(255,255,255,.6); }
+
+/* ---------- platform hand-offs ---------- */
+.plinks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.plink { display: flex; flex-direction: column; text-decoration: none; border: 1px solid var(--rule); background: #fff; border-radius: 8px; padding: 5px 9px; line-height: 1.25; transition: border-color .15s, background .15s; }
+.plink:hover { border-color: var(--orange); background: var(--orange-wash); }
+.plink b { font-size: 12.5px; }
+.plink small { font-size: 10.5px; color: var(--ink-3); }
+.plink.c-tested small::before { content: "✓ "; color: var(--green); }
+.also { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
+.rides { display: grid; gap: 10px; }
+.ride { background: #fff; border-radius: var(--r); box-shadow: var(--shadow); padding: 12px 14px; }
+.ride-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 14px; }
+.ride-head .mono { color: var(--ink-3); }
+.fares { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 6px 0 2px; font-size: 13px; }
+.fares span { text-transform: capitalize; } .fares i { font-style: normal; margin-right: 4px; }
+.fares small { color: var(--ink-3); font-size: 11px; }
+.notice-light { background: var(--amber-wash); color: var(--amber); border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
+.stop .card .plinks { margin-top: 6px; }

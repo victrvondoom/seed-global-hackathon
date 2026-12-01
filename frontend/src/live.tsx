@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api, fmt, useAsync } from "./api";
 import type { Trip } from "./api";
 
 type Story = { key: string; direction: "up" | "down" | "neutral"; title: string; why: string; evidence: string; source: string; url?: string; fetched_at?: string; series?: { year: number; pct: number }[] };
-type Opt = { mode: string; label: string; bookable: boolean; evidence: string; cost: { amount_minor: number; currency: string }; door_to_door_h: number; co2_kg: number; basis: string; best?: string[] };
+export type Platform = { name: string; url: string; prefills: string[]; check: "tested" | "documented" | "unverified" | "home"; note?: string | null };
+type Opt = { platforms?: Platform[]; mode: string; label: string; bookable: boolean; evidence: string; cost: { amount_minor: number; currency: string }; door_to_door_h: number; co2_kg: number; basis: string; best?: string[] };
 
 const MODE_ICON: Record<string, string> = { flight: "✈", bus: "🚌", train: "🚆", cab: "🚕" };
 const ARROW = { up: "↑", down: "↓", neutral: "→" } as const;
@@ -34,6 +35,50 @@ function Bars({ series }: { series: { year: number; pct: number }[] }) {
   );
 }
 
+
+const CHECK_TXT = { tested: "link tested", documented: "official link format", unverified: "search prefilled", home: "" } as const;
+
+/** Opens a third-party platform. Where it can't take a prefilled route, copy the addresses first so it's one paste away. */
+export function PlatformLinks({ links, copyText }: { links: Platform[]; copyText?: string }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  if (!links.length) return null;
+  const open = async (l: Platform, e: React.MouseEvent) => {
+    if (l.check !== "home" || !copyText) return;
+    e.preventDefault();
+    try { await navigator.clipboard.writeText(copyText); setCopied(l.name); } catch { setCopied(null); }
+    window.open(l.url, "_blank", "noopener,noreferrer");
+  };
+  return (
+    <div className="plinks">{links.map((l) => (
+      <a key={l.name} className={`plink c-${l.check}`} href={l.url} target="_blank" rel="noopener noreferrer" onClick={(e) => open(l, e)}
+        title={l.note ?? (l.prefills.length ? `Opens with ${l.prefills.join(", ")} filled in` : "Opens the platform")}>
+        <b>{l.name} ↗</b>
+        <small>{copied === l.name ? "addresses copied — paste in app" : l.prefills.length ? `prefills ${l.prefills.join(" · ")}` : l.note ?? "opens app"}{CHECK_TXT[l.check] && l.prefills.length ? ` · ${CHECK_TXT[l.check]}` : ""}</small>
+      </a>))}</div>
+  );
+}
+
+export type RideLeg = { item_id: string; day: number; start: string; title: string; booked_by_waypoint: boolean; from: { name: string }; to: { name: string }; km: number; estimates: Record<string, { amount_minor: number; currency: string }>; links: Platform[] };
+export const rideCopy = (r: RideLeg) => `Pickup: ${r.from.name}\nDrop: ${r.to.name}`;
+
+function Rides({ legs, note }: { legs: RideLeg[]; note?: string | null }) {
+  if (!legs.length) return null;
+  return (
+    <>
+      <h3 className="section-title">Rides at your destination</h3>
+      {note && <div className="notice-light">{note}.</div>}
+      <div className="rides">{legs.map((r) => (
+        <div key={r.item_id} className="ride">
+          <div className="ride-head"><span className="mono">Day {r.day} · {r.start.slice(11, 16)}</span><b>{r.from.name} → {r.to.name}</b><span className="muted">{r.km} km</span>
+            {r.booked_by_waypoint && <span className="best greenest">booked in your plan</span>}</div>
+          <div className="fares">{(["bike", "auto", "cab"] as const).filter((k) => r.estimates[k]).map((k) => (
+            <span key={k}><i aria-hidden>{{ bike: "🏍", auto: "🛺", cab: "🚗" }[k]}</i>{k} ~{fmt(r.estimates[k])}</span>))}<small>planning estimates — the app shows the real fare</small></div>
+          <PlatformLinks links={r.links} copyText={rideCopy(r)} />
+        </div>))}</div>
+    </>
+  );
+}
+
 export function LivePanel({ trip }: { trip: Trip }) {
   const q = useAsync(() => api(`/trips/${trip.id}/insights`), [trip.id, trip.selected_plan_id, trip.checkout?.digest]);
   useEffect(() => { const t = setInterval(q.reload, 60_000); return () => clearInterval(t); }, [q.reload]); // ADS-B cache TTL
@@ -59,9 +104,12 @@ export function LivePanel({ trip }: { trip: Trip }) {
             <dt>CO₂e</dt><dd><span className="num">{o.co2_kg} kg</span><i className="g" style={{ width: `${(o.co2_kg / mg) * 100}%` }} /></dd>
           </dl>
           <small>{o.bookable ? "Bookable · supplier quote" : "Planning estimate · not sold here"} — {o.basis}</small>
+          {!!o.platforms?.length && <><div className="also">{o.bookable ? "Compare on" : "Book on"}</div><PlatformLinks links={o.platforms} /></>}
         </div>))}</div>
       {transport.overland_note && <p className="disclaimer">{transport.overland_note}.</p>}
       {transport.road?.data && <p className="disclaimer"><Evidence s={{ evidence: transport.road.status, source: `${transport.road.source}: ${transport.road.data.km} km, ${transport.road.data.drive_hours} h driving`, url: transport.road.url, fetched_at: transport.road.fetched_at }} /> CO₂e factors are approximate, after UK DESNZ conversion factors.</p>}
+
+      <Rides legs={q.data.rides?.legs ?? []} note={q.data.rides?.note} />
 
       <h3 className="section-title">Why this price — and why it moves</h3>
       <ul className="story">{price_story.map((s: Story) => (

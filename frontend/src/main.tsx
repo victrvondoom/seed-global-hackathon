@@ -15,7 +15,8 @@ import type { Item, Message, Part, Plan, Trip } from "./api";
 import { Checks, MoneyText, QR, Receipt, SplitFlap, StageRail } from "./components";
 import { verifyChain, verifyScope } from "./trust";
 import { LiveGlobe } from "./globe";
-import { LivePanel } from "./live";
+import { LivePanel, PlatformLinks, rideCopy } from "./live";
+import type { RideLeg } from "./live";
 import type { LedgerEvent, Verdict } from "./trust";
 
 /* ---------- toast ---------- */
@@ -205,7 +206,9 @@ function Compare({ trip, act }: { trip: Trip; act: Act }) {
 }
 
 const ICON: Record<string, string> = { flight: "✈", hotel: "⌂", activity: "★", transfer: "🚕", meal: "🍽", leg: "·" };
-function Itinerary({ items }: { items: Item[] }) {
+function Itinerary({ items, tripId }: { items: Item[]; tripId: string }) {
+  const rides = useAsync(() => api<{ rides: { legs: RideLeg[] } }>(`/trips/${tripId}/insights`).catch(() => null), [tripId, items.length]);
+  const rideFor = (id: string) => rides.data?.rides.legs.find((r) => r.item_id === id);
   const days = [...new Set(items.map((i) => i.day))];
   const [day, setDay] = useState<number | null>(null);
   if (!items.length) return <div className="empty"><span className="serif">Nothing scheduled.</span>Pick a plan to see it day by day.</div>;
@@ -225,7 +228,8 @@ function Itinerary({ items }: { items: Item[] }) {
               <div key={i.id} className={`stop k-${i.kind} s-${i.status}${i.kind === "leg" || i.kind === "transfer" ? " leg" : ""}`}>
                 <div className="t">{hm(i.start)}{i.end && <s>{hm(i.end)}</s>}</div>
                 <div className="pin"><i /></div>
-                <div className="card"><b>{ICON[i.kind] ?? ""} {i.title}{i.status !== "planned" && <span className={`badge ${i.status}`}>{i.status.replace("_", " ")}</span>}</b>{i.subtitle && <small>{i.subtitle}</small>}</div>
+                <div className="card"><b>{ICON[i.kind] ?? ""} {i.title}{i.status !== "planned" && <span className={`badge ${i.status}`}>{i.status.replace("_", " ")}</span>}</b>{i.subtitle && <small>{i.subtitle}</small>}
+                  {(() => { const r = rideFor(i.id); return r && !r.booked_by_waypoint ? <PlatformLinks links={r.links} copyText={rideCopy(r)} /> : null; })()}</div>
                 <div className="price">{i.cost ? fmt(i.cost) : ""}</div>
               </div>
             ))}
@@ -485,7 +489,7 @@ function Workspace() {
             <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x}{x === "My Trip" && openDisruption && <span className="dot" />}</button>))}</div>
           <div className="panel" key={tab}>
             {tab === "Compare" && <Compare trip={trip} act={act} />}
-            {tab === "Itinerary" && <Itinerary items={items} />}
+            {tab === "Itinerary" && <Itinerary items={items} tripId={trip.id} />}
             {tab === "Verify" && <Verify trip={trip} act={act} toast={toast} />}
             {tab === "My Trip" && <MyTrip trip={trip} act={act} toast={toast} />}
             {tab === "Live" && <LivePanel trip={trip} />}

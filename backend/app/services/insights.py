@@ -7,7 +7,9 @@ from typing import Any
 
 from app.core.errors import DomainError
 from app.domain import forge
-from app.live import insights
+from app.domain.geo import estimate_leg
+from app.domain.types import Place
+from app.live import insights, platforms
 from app.live.sources import CURRENCY_BY_COUNTRY
 from app.models import Trip
 from app.services import trips
@@ -50,11 +52,20 @@ def build(ctx: Ctx, trip: Trip) -> dict[str, Any]:
         if line:
             flight = {"cost": line["amount"], "hours": hours}
     pax = intent.travellers.total
+    transport = insights.transport_options(origin={"lat": o.lat, "lng": o.lng}, dest={"lat": d.lat, "lng": d.lng},
+                                           international=dest.international, pax=pax, flight=flight, road=road)
+    overland = any(x["mode"] != "flight" for x in transport["options"])
+    hand_offs = platforms.intercity(o_code=o.code, d_code=d.code, o_city=o.city, d_city=dest.city, day=start,
+                                    adults=intent.travellers.adults, children=intent.travellers.children,
+                                    international=dest.international, overland=overland,
+                                    o_ll=(o.lat, o.lng), d_ll=(d.lat, d.lng))
+    for opt in transport["options"]:
+        opt["platforms"] = hand_offs.get(opt["mode"], [])
     return {
         "route": {"from": {"code": o.code, "city": o.city}, "to": {"code": d.code, "city": dest.city},
                   "travel_date": start.isoformat(), "days_out": (start - today).days, "pax": pax},
-        "transport": insights.transport_options(origin={"lat": o.lat, "lng": o.lng}, dest={"lat": d.lat, "lng": d.lng},
-                                                international=dest.international, pax=pax, flight=flight, road=road),
+        "transport": transport,
+        "rides": {"legs": _rides(dest.code, items), "note": platforms.NO_APP_NOTE.get(dest.code)},
         "price_story": insights.price_story(
             travel_date=start, days_out=(start - today).days, demand=dest.demand, city=dest.city,
             flight_hour=datetime.fromisoformat(flights[0]["start"]).hour if flights else None,
@@ -65,3 +76,28 @@ def build(ctx: Ctx, trip: Trip) -> dict[str, Any]:
         "basis": "selected plan" if trip.selected_plan_id else ("best plan" if plan else "no plan yet"),
         "generated_at": ctx.clock.now().isoformat(),
     }
+
+
+BIKE_BASE, BIKE_PER_KM = 25, 7  # bike-taxi planning rate (Rapido-style); a planning estimate, not a quote
+
+
+def _rides(dest_code: str, items: list[dict]) -> list[dict[str, Any]]:
+    """Every motorised leg at the destination, with app hand-offs and per-vehicle estimates."""
+    out = []
+    for it in items:
+        if it.get("kind") not in ("transfer", "leg") or not it.get("place") or not it.get("to_place"):
+            continue
+        if it.get("meta", {}).get("mode") in ("walk", "boat"):
+            continue
+        a, b = Place(**it["place"]), Place(**it["to_place"])
+        at = datetime.fromisoformat(it["start"])
+        auto, car = estimate_leg(a, b, mode="auto", at=at), estimate_leg(a, b, mode="car", at=at)
+        est = {"auto": auto.fare.model_dump(), "cab": car.fare.model_dump()}
+        if auto.distance_km <= 25:
+            est["bike"] = {"amount_minor": round((BIKE_BASE + BIKE_PER_KM * auto.distance_km) / 10) * 1000, "currency": "INR"}
+        out.append({"item_id": it["id"], "day": it["day"], "start": it["start"], "title": it["title"],
+                    "booked_by_waypoint": it.get("kind") == "transfer",
+                    "from": {"name": a.name, "lat": a.lat, "lng": a.lng}, "to": {"name": b.name, "lat": b.lat, "lng": b.lng},
+                    "km": auto.distance_km, "estimates": est,
+                    "links": platforms.ride_links(dest_code, (a.lat, a.lng), (b.lat, b.lng))})
+    return out

@@ -75,3 +75,36 @@ def test_insights_endpoint_without_network(client):
     assert all(s["evidence"] in ("observed", "live", "cached", "stale", "model", "unavailable") for s in j["price_story"])
     fresh = client.post("/api/trips", headers=h).json()["id"]
     assert client.get(f"/api/trips/{fresh}/insights", headers=h).status_code in (400, 409, 422)
+
+
+def test_platform_hand_offs():
+    from urllib.parse import parse_qs, urlparse
+
+    from app.live import platforms
+    d = date(2026, 12, 8)
+    dom = platforms.intercity(o_code="MAA", d_code="COK", o_city="Chennai", d_city="Kochi", day=d, adults=2, children=1,
+                              international=False, overland=True, o_ll=(12.99, 80.17), d_ll=(10.15, 76.40))
+    assert set(dom) == {"flight", "train", "bus", "cab"}
+    mmt = next(x for x in dom["flight"] if x["name"] == "MakeMyTrip")
+    q = parse_qs(urlparse(mmt["url"]).query)
+    assert q["itinerary"] == ["MAA-COK-08/12/2026"] and q["paxType"] == ["A-2_C-1_I-0"]
+    assert any(x["url"].endswith("/MAS/to/ERS/08-12-2026") for x in dom["train"])
+    intl = platforms.intercity(o_code="DEL", d_code="BKK", o_city="Delhi", d_city="Bangkok", day=d, adults=1, children=0,
+                               international=True, overland=False, o_ll=(28.5, 77.1), d_ll=(13.7, 100.7))
+    assert set(intl) == {"flight"}
+    assert [x["name"] for x in platforms.ride_links("COK", (1, 1), (2, 2))] == ["Rapido", "Uber", "Ola"]
+    assert [x["name"] for x in platforms.ride_links("BKK", (1, 1), (2, 2))] == ["Grab", "Bolt"]
+    assert platforms.ride_links("IXL", (1, 1), (2, 2)) == [] and "union" in platforms.NO_APP_NOTE["IXL"]
+    assert all(x["check"] in ("tested", "documented", "unverified", "home") for v in dom.values() for x in v)
+
+
+def test_insights_rides_and_no_pii_in_links(client):
+    h = auth(client, name="Rupesh Kumar")
+    tid, _ = plan_trip(client, h)
+    j = client.get(f"/api/trips/{tid}/insights", headers=h).json()
+    legs = j["rides"]["legs"]
+    assert legs and legs[0]["title"] == "Airport pickup" and legs[0]["booked_by_waypoint"]
+    assert {"auto", "cab"} <= set(legs[0]["estimates"]) and [x["name"] for x in legs[0]["links"]] == ["Rapido", "Uber", "Ola"]
+    assert j["transport"]["options"][0]["platforms"][0]["name"] == "Google Flights"
+    blob = str(j["transport"]) + str(j["rides"])
+    assert "Rupesh" not in blob and "Kumar" not in blob
