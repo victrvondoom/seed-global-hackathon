@@ -7,6 +7,7 @@ from datetime import date, time, timedelta
 
 from app.domain.intent import IntentPatch, Travellers
 from app.domain.money import Money
+from app.suppliers.simulator.catalog import DESTINATIONS  # noqa: E402
 
 ALIASES: dict[str, str] = {
     "chennai": "MAA", "madras": "MAA", "maa": "MAA",
@@ -23,6 +24,9 @@ ALIASES: dict[str, str] = {
     "leh": "IXL", "ladakh": "IXL",
     "andaman": "IXZ", "andamans": "IXZ", "port blair": "IXZ", "havelock": "IXZ",
     "dubai": "DXB", "singapore": "SIN", "bangkok": "BKK", "thailand": "BKK",
+    "london": "LHR", "heathrow": "LHR", "uk": "LHR", "new york": "JFK", "nyc": "JFK", "jfk": "JFK",
+    "frankfurt": "FRA", "germany": "FRA", "paris": "CDG", "france": "CDG", "sydney": "SYD", "australia": "SYD",
+    "tokyo": "NRT", "japan": "NRT", "toronto": "YYZ", "canada": "YYZ",
 }
 _ALIAS_ORDER = sorted(ALIASES, key=len, reverse=True)
 
@@ -218,7 +222,7 @@ def parse_places(t: str) -> tuple[str | None, str | None, list[str]]:
             taken.append((m.start(), m.end(), ALIASES[alias]))
     taken.sort()
     origin = dest = None
-    for i, (s, e, code) in enumerate(taken):
+    for i, (s, _e, code) in enumerate(taken):
         before = t[max(0, s - 22):s]
         if re.search(r"\b(from|leaving|starting|departing|out of|based in|live in|living in)\s*$", before):
             origin = origin or code
@@ -233,6 +237,9 @@ def parse_places(t: str) -> tuple[str | None, str | None, list[str]]:
         elif origin is None:
             origin = c
     unknown = []
+    if dest and dest not in DESTINATIONS:  # a departure-only gateway (London, Paris…) can't be planned as a destination
+        unknown.append(next(t[s:e] for s, e, c in taken if c == dest))
+        dest = None
     for m in re.finditer(r"\b(?:to|visit|in)\s+([a-z]{4,}(?:\s[a-z]{4,})?)", t):
         word = m.group(1)
         first = word.split()[0]

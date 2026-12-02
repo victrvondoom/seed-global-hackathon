@@ -41,6 +41,20 @@ class Settings(BaseSettings):
     simulator_lab_enabled: bool = True
     fixed_now: datetime | None = None
     chat_rate_per_minute: int = 30
+    public_app_url: str = "http://localhost:5173"  # notices may only link here
+    mcp_allowed_hosts: list[str] = ["localhost:*", "127.0.0.1:*", "testserver"]  # add your domain when hosting
+    mcp_allowed_origins: list[str] = ["http://localhost:*", "http://127.0.0.1:*"]
+    experiment_results_public: bool = True  # aggregate counts only; set False in production if undesired
+    live_data_enabled: bool = True
+    encryption_key: str | None = None  # base64url 32 bytes; required in production (secrets at rest)
+    oauth_google_client_id: str | None = None
+    oauth_google_client_secret: str | None = None
+    oauth_github_client_id: str | None = None
+    oauth_github_client_secret: str | None = None
+    oauth_microsoft_client_id: str | None = None
+    oauth_microsoft_client_secret: str | None = None
+    api_token_max_days: int = 365
+    http_contact: str | None = None  # e.g. 'ops@yourdomain' — sent in the User-Agent to public APIs that ask for it  # public evidence feeds (ADS-B, ECB FX, World Bank, OSRM, Open-Meteo)
 
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:
@@ -49,6 +63,8 @@ class Settings(BaseSettings):
                 raise ValueError("WAYPOINT_SECRET_KEY must be set to a 32+ char secret in production")
             if self.simulator_lab_enabled:
                 raise ValueError("WAYPOINT_SIMULATOR_LAB_ENABLED must be false in production")
+            if not self.encryption_key:
+                raise ValueError("WAYPOINT_ENCRYPTION_KEY must be set in production (32 random bytes, base64url)")
         return self
 
     @property

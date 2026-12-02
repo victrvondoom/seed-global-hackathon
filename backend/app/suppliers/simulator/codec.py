@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 from typing import Any
-
-import hmac
 
 from app.core.canonical import canonical_json, hmac_hex
 

@@ -14,7 +14,7 @@ from app.domain.routes import RoutesProvider
 from app.domain.types import CostBreakdown, CostLine, ItineraryItem, Place, Plan, PlanComponent, ToolCall
 from app.suppliers.base import ActivityOffer, FlightOffer, HotelOffer, SupplierAdapter, TransferOffer
 from app.suppliers.simulator.adapter import airport_place
-from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, Destination
+from app.suppliers.simulator.catalog import AIRPORTS, DESTINATIONS, Destination, cross_border
 
 Strategy = Literal["value", "comfort", "experience"]
 STRATEGIES: tuple[Strategy, ...] = ("value", "comfort", "experience")
@@ -173,7 +173,7 @@ def assemble(strategy: Strategy, intent: TripIntent, dest: Destination, out: Fli
              routes: RoutesProvider) -> Assembly:
     assert intent.travellers and intent.nights and intent.start_date
     pax, nights, start = intent.travellers, intent.nights, intent.start_date
-    intl = dest.international or AIRPORTS[intent.origin or "DEL"].country != AIRPORTS[dest.code].country
+    intl = cross_border(intent.origin, dest.code)
     exit_buf = rules.EXIT_BUFFER_INTL if intl else rules.EXIT_BUFFER_DOMESTIC
     before = rules.AIRPORT_BEFORE_INTL if intl else rules.AIRPORT_BEFORE_DOMESTIC
     apt = airport_place(dest.code)
@@ -215,7 +215,8 @@ def assemble(strategy: Strategy, intent: TripIntent, dest: Destination, out: Fli
         id="d1-flight", day=1, date=start.isoformat(), kind="flight", title=f"Flight {out.origin} → {out.destination}",
         subtitle=f"{out.number} · {out.airline} · {out.fare_family.title()}" + (f" · via {out.via}" if out.via else ""),
         start=iso(out.depart), end=iso(out.arrive), place=airport_place(out.origin), to_place=apt, component="flight_out",
-        cost=out.price, meta={"number": out.number, "from_city": o_city, "to_city": d_city, "seats_left": out.seats_left}))
+        cost=out.price, meta={"number": out.number, "from_city": o_city, "to_city": d_city, "seats_left": out.seats_left, "fare_family": out.fare_family,
+              "dep_tz": AIRPORTS[out.origin].tz, "arr_tz": AIRPORTS[out.destination].tz, "via": out.via}))
     items.append(ItineraryItem(
         id="d1-pickup", day=1, date=start.isoformat(), kind="transfer", title="Airport pickup",
         subtitle=f"{t_in.provider} · {t_in.vehicle} · driver waits {t_in.terms['wait_min']} min",
@@ -273,7 +274,8 @@ def assemble(strategy: Strategy, intent: TripIntent, dest: Destination, out: Fli
         title=f"Flight {ret.origin} → {ret.destination}",
         subtitle=f"{ret.number} · {ret.airline} · {ret.fare_family.title()}" + (f" · via {ret.via}" if ret.via else ""),
         start=iso(ret.depart), end=iso(ret.arrive), place=apt, to_place=airport_place(ret.destination),
-        component="flight_ret", cost=ret.price, meta={"number": ret.number, "seats_left": ret.seats_left}))
+        component="flight_ret", cost=ret.price, meta={"number": ret.number, "seats_left": ret.seats_left, "fare_family": ret.fare_family,
+              "dep_tz": AIRPORTS[ret.origin].tz, "arr_tz": AIRPORTS[ret.destination].tz, "via": ret.via}))
     components.insert(1, _component("flight_ret", ret, f"Flight {ret.origin} → {ret.destination}",
                                     f"{ret.number} · {ret.depart:%d %b %H:%M}", ret.airline))
     components.insert(4, _component("transfer_out", t_out, "Airport drop", f"{t_out.pickup_at:%d %b %H:%M} · {t_out.vehicle}", t_out.provider))
@@ -382,7 +384,7 @@ def _finish_plan(plan_id: str, strategy: Strategy, intent: TripIntent, dest: Des
     assert intent.nights
     costs = cost_breakdown(asm.components, asm.extras, intent.nights)
     checks = rules.check_flight_constraints(intent, out.depart, ret.depart, max(out.stops, ret.stops))
-    checks += rules.check_itinerary_timing(asm.items, international=dest.international)
+    checks += rules.check_itinerary_timing(asm.items, international=cross_border(intent.origin, dest.code))
     checks.append(rules.check_currency([c.price for c in asm.components]))
     budget_check = rules.check_budget(costs.total, intent.budget)
     checks.insert(0, budget_check)

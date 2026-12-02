@@ -37,6 +37,7 @@ from app.suppliers.simulator import codec
 from app.suppliers.simulator.catalog import (
     AIRLINES,
     AIRPORTS,
+    CONNECTING_HUBS,
     DESTINATIONS,
     METROS,
     Destination,
@@ -179,7 +180,7 @@ class SimulatorSupplier:
             used.add((code, num))
             dur = int(30 + km / 13.0) + rng.randint(-4, 6)
             dep = datetime.combine(day, time(minute // 60, minute % 60))
-            arr = dep + timedelta(minutes=dur + ad.utc_offset_min - ao.utc_offset_min)
+            arr = dep + timedelta(minutes=dur + ad.offset_on(day) - ao.offset_on(day))
             base_pp = base * af * tod_factor(dep.hour) * dow * season * rng.uniform(0.95, 1.05)
             specs.append(FlightSpec(
                 key=f"{code}{num}:{o}-{d}:{day.isoformat()}", airline=airline, number=f"{code} {num}",
@@ -191,23 +192,29 @@ class SimulatorSupplier:
     def _schedule(self, o: str, d: str, day: date) -> list[FlightSpec]:
         if is_direct(o, d):
             return self._direct_specs(o, d, day)
-        hubs = [h for h in ("DEL", "BOM", "BLR", "MAA", "CCU") if is_direct(o, h) and is_direct(h, d)]
+        hubs = [h for h in CONNECTING_HUBS if h not in (o, d) and is_direct(o, h) and is_direct(h, d)]
         if not hubs:
             return []
         ao, ad = AIRPORTS[o], AIRPORTS[d]
         hub = min(hubs, key=lambda h: haversine_km(ao.lat, ao.lng, AIRPORTS[h].lat, AIRPORTS[h].lng)
                   + haversine_km(AIRPORTS[h].lat, AIRPORTS[h].lng, ad.lat, ad.lng))
         out = []
+        intl = AIRPORTS[o].country != AIRPORTS[d].country
+        max_layover = 420 if intl else 210  # long-haul banks need longer connections
+        onward: dict[date, list[FlightSpec]] = {}
         for a in self._direct_specs(o, hub, day):
-            legs = [b for b in self._direct_specs(hub, d, day)
-                    if 60 <= (b.depart - a.arrive).total_seconds() / 60 <= 210]
+            # long-haul legs often land the next calendar day: look for onward flights on the arrival date too
+            for dd in {day, a.arrive.date()}:
+                onward.setdefault(dd, self._direct_specs(hub, d, dd))
+            legs = sorted((b for dd in {day, a.arrive.date()} for b in onward[dd]
+                           if 60 <= (b.depart - a.arrive).total_seconds() / 60 <= max_layover), key=lambda b: b.depart)
             if not legs:
                 continue
             b = legs[0]
             out.append(FlightSpec(
                 key=f"{a.key}+{b.key}", airline=a.airline, number=f"{a.number} / {b.number}", origin=o,
                 destination=d, depart=a.depart, arrive=b.arrive,
-                duration=int((b.arrive - a.depart).total_seconds() / 60) - (ad.utc_offset_min - ao.utc_offset_min),
+                duration=int((b.arrive - a.depart).total_seconds() / 60) - (ad.offset_on(b.depart.date()) - ao.offset_on(day)),
                 stops=1, via=hub, base_pp=(a.base_pp + b.base_pp) * 0.82,
                 seats={k: min(a.seats[k], b.seats[k]) for k in a.seats}, segments=2))
         return out[:4]

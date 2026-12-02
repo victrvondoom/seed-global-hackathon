@@ -6,6 +6,8 @@ transfer and activity operators are fictional. Nothing here is a live price or i
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 ALL_DAYS = (0, 1, 2, 3, 4, 5, 6)
 
@@ -18,7 +20,12 @@ class Airport:
     lat: float
     lng: float
     country: str = "India"
-    utc_offset_min: int = 330
+    tz: str = "Asia/Kolkata"
+
+    def offset_on(self, day: date) -> int:
+        """UTC offset in minutes on that date — real time zones, so DST (London, New York, Sydney) is right."""
+        off = datetime(day.year, day.month, day.day, 12, tzinfo=ZoneInfo(self.tz)).utcoffset()
+        return int(off.total_seconds() // 60) if off else 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,12 +105,32 @@ AIRPORTS: dict[str, Airport] = {a.code: a for a in (
     Airport("VNS", "Varanasi", "Lal Bahadur Shastri International", 25.4524, 82.8593),
     Airport("IXL", "Leh", "Kushok Bakula Rimpochee Airport", 34.1359, 77.5465),
     Airport("IXZ", "Port Blair", "Veer Savarkar International", 11.6412, 92.7297),
-    Airport("DXB", "Dubai", "Dubai International", 25.2532, 55.3657, "UAE", 240),
-    Airport("SIN", "Singapore", "Changi", 1.3644, 103.9915, "Singapore", 480),
-    Airport("BKK", "Bangkok", "Suvarnabhumi", 13.6900, 100.7501, "Thailand", 420),
+    Airport("DXB", "Dubai", "Dubai International", 25.2532, 55.3657, "UAE", "Asia/Dubai"),
+    Airport("SIN", "Singapore", "Changi", 1.3644, 103.9915, "Singapore", "Asia/Singapore"),
+    Airport("BKK", "Bangkok", "Suvarnabhumi", 13.6900, 100.7501, "Thailand", "Asia/Bangkok"),
+    # world gateways: travellers can start anywhere these connect
+    Airport("LHR", "London", "Heathrow", 51.4700, -0.4543, "United Kingdom", "Europe/London"),
+    Airport("JFK", "New York", "John F. Kennedy International", 40.6413, -73.7781, "United States", "America/New_York"),
+    Airport("FRA", "Frankfurt", "Frankfurt am Main", 50.0379, 8.5622, "Germany", "Europe/Berlin"),
+    Airport("CDG", "Paris", "Charles de Gaulle", 49.0097, 2.5479, "France", "Europe/Paris"),
+    Airport("SYD", "Sydney", "Kingsford Smith", -33.9399, 151.1753, "Australia", "Australia/Sydney"),
+    Airport("NRT", "Tokyo", "Narita International", 35.7720, 140.3929, "Japan", "Asia/Tokyo"),
+    Airport("YYZ", "Toronto", "Pearson International", 43.6777, -79.6248, "Canada", "America/Toronto"),
 )}
 
 METROS = ("DEL", "BOM", "BLR", "MAA", "HYD", "CCU")
+WORLD_ORIGINS = ("LHR", "JFK", "FRA", "CDG", "SYD", "NRT", "YYZ", "DXB", "SIN", "BKK")
+# Long-haul gateways: where each world airport flies nonstop. Everything else connects through these.
+GATEWAYS: dict[str, set[str]] = {
+    "LHR": {"DEL", "BOM", "BLR", "MAA", "HYD", "DXB", "SIN", "BKK"},
+    "JFK": {"DEL", "BOM", "DXB"},
+    "FRA": {"DEL", "BOM", "BLR", "DXB", "SIN", "BKK"},
+    "CDG": {"DEL", "BOM", "BLR", "DXB", "SIN", "BKK"},
+    "SYD": {"SIN", "BKK", "DEL", "DXB"},
+    "NRT": {"DEL", "BOM", "SIN", "BKK"},
+    "YYZ": {"DEL", "DXB"},
+}
+CONNECTING_HUBS = ("DEL", "BOM", "BLR", "MAA", "CCU", "DXB", "SIN", "BKK")
 SECONDARY = ("AMD", "PNQ")
 DEST_DIRECT: dict[str, set[str]] = {
     "COK": {"DEL", "BOM", "BLR", "MAA", "HYD", "CCU", "PNQ", "AMD", "DXB", "SIN", "BKK"},
@@ -128,7 +155,15 @@ def is_direct(a: str, b: str) -> bool:
     hubs = set(METROS) | set(SECONDARY)
     if a in hubs and b in hubs and (a in METROS or b in METROS):
         return True
-    return a in DEST_DIRECT.get(b, set()) or b in DEST_DIRECT.get(a, set())
+    return (a in DEST_DIRECT.get(b, set()) or b in DEST_DIRECT.get(a, set())
+            or a in GATEWAYS.get(b, set()) or b in GATEWAYS.get(a, set()))
+
+
+def cross_border(origin: str | None, dest: str | None) -> bool:
+    """A trip is international when it crosses a border — relative to where *this* traveller starts."""
+    if not origin or not dest or origin not in AIRPORTS or dest not in AIRPORTS:
+        return bool(dest in DESTINATIONS and DESTINATIONS[dest].international) if dest else False
+    return AIRPORTS[origin].country != AIRPORTS[dest].country
 
 
 T = TransferProfile

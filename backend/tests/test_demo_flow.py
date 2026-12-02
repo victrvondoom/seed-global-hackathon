@@ -100,4 +100,4 @@ def test_forge_signal(client):
     f = client.get(f"/api/trips/{tid}/forge", headers=h).json()
     assert f["signal"]["code"] in ("book_now", "wait")
     fc = [p for p in f["series"] if p["kind"] == "forecast"]
-    assert all(a["p50"] < b["p50"] for a, b in zip(fc, fc[1:])) and all(p["p10"] < p["p50"] < p["p90"] for p in fc)
+    assert all(a["p50"] < b["p50"] for a, b in zip(fc, fc[1:], strict=False)) and all(p["p10"] < p["p50"] < p["p90"] for p in fc)

@@ -26,5 +26,9 @@ class Unauthorized(DomainError):
     status_code = 401
 
 
+class Forbidden(DomainError):
+    status_code = 403
+
+
 class InvalidInput(DomainError):
     status_code = 422

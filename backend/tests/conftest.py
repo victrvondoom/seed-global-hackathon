@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +10,7 @@ from app.main import create_app
 @pytest.fixture
 def app(tmp_path):
     s = Settings(database_url=f"sqlite:///{tmp_path}/t.db", supplier_ack_delay_seconds=0, auto_reconcile=False,
-                 fixed_now=datetime(2026, 11, 26, 6, 0, tzinfo=timezone.utc), gemini_api_key=None, google_maps_api_key=None)
+                 fixed_now=datetime(2026, 11, 26, 6, 0, tzinfo=UTC), gemini_api_key=None, google_maps_api_key=None, live_data_enabled=False)
     return create_app(s)
 
 
